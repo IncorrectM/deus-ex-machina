@@ -8,4 +8,6 @@ dependencies = [
     "fastapi>=0.136.3",
     "openai>=2.41.0",
     "openapi>=2.0.0",
+    "python-dotenv>=1.2.2",
+    "uvicorn>=0.49.0",
 ]
