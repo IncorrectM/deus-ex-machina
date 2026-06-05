@@ -1,13 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/IncorrectM/deus-ex-machina/script.v1.schema.json",
-  "title": "Novel to Screenplay YAML Schema",
-  "description": "A basic schema for validating AI-generated screenplay drafts converted from novel chapters.",
+  "$id": "https://github.com/IncorrectM/deus-ex-machina/script.schema.json",
+  "title": "Novel to Screenplay Schema",
+  "description": "A schema for validating AI-generated screenplay drafts converted from novel chapters.",
   "type": "object",
   "required": ["script"],
   "additionalProperties": false,
   "properties": {
     "script": {
+      "$ref": "#/$defs/screenplayScript"
+    }
+  },
+  "$defs": {
+    "screenplayScript": {
       "type": "object",
       "description": "Root object of the adapted screenplay.",
       "required": ["metadata", "characters", "scenes"],
@@ -37,13 +42,10 @@
           "description": "Notes explaining important adaptation decisions.",
           "items": {
             "type": "string"
-          },
-          "default": []
+          }
         }
       }
-    }
-  },
-  "$defs": {
+    },
     "metadata": {
       "type": "object",
       "description": "Basic information about the screenplay and the source novel.",
@@ -84,8 +86,7 @@
           "description": "Genre tags of the screenplay.",
           "items": {
             "type": "string"
-          },
-          "default": []
+          }
         },
         "logline": {
           "type": "string",
@@ -119,8 +120,7 @@
             "supporting",
             "minor",
             "unknown"
-          ],
-          "default": "unknown"
+          ]
         },
         "description": {
           "type": "string",
@@ -142,7 +142,8 @@
         "source_chapters",
         "heading",
         "characters_present",
-        "action"
+        "action",
+        "timeline"
       ],
       "additionalProperties": false,
       "properties": {
@@ -178,8 +179,7 @@
           "items": {
             "type": "string",
             "pattern": "^C[0-9]{3}$"
-          },
-          "default": []
+          }
         },
         "action": {
           "type": "array",
@@ -195,8 +195,15 @@
           "description": "Dialogue lines in the scene.",
           "items": {
             "$ref": "#/$defs/dialogue"
-          },
-          "default": []
+          }
+        },
+        "timeline": {
+          "type": "array",
+          "description": "Ordered timeline preserving action and dialogue sequence.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/timelineItem"
+          }
         },
         "transition": {
           "type": "string",
@@ -210,8 +217,7 @@
             "SMASH CUT",
             "CUT TO BLACK",
             "NONE"
-          ],
-          "default": "NONE"
+          ]
         }
       }
     },
@@ -235,8 +241,7 @@
         "interior_exterior": {
           "type": "string",
           "description": "Whether the scene is interior or exterior.",
-          "enum": ["INT", "EXT", "INT/EXT", "UNKNOWN"],
-          "default": "UNKNOWN"
+          "enum": ["INT", "EXT", "INT/EXT", "UNKNOWN"]
         }
       }
     },
@@ -246,6 +251,67 @@
       "required": ["character", "line"],
       "additionalProperties": false,
       "properties": {
+        "character": {
+          "type": "string",
+          "description": "Name of the speaking character.",
+          "minLength": 1
+        },
+        "character_id": {
+          "type": "string",
+          "description": "ID of the speaking character.",
+          "pattern": "^C[0-9]{3}$"
+        },
+        "line": {
+          "type": "string",
+          "description": "Dialogue text.",
+          "minLength": 1
+        },
+        "emotion": {
+          "type": "string",
+          "description": "Emotion or tone of the line."
+        },
+        "parenthetical": {
+          "type": "string",
+          "description": "Short performance instruction."
+        }
+      }
+    },
+    "timelineItem": {
+      "description": "A scene timeline item preserving action/dialogue order.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/timelineAction"
+        },
+        {
+          "$ref": "#/$defs/timelineDialogue"
+        }
+      ]
+    },
+    "timelineAction": {
+      "type": "object",
+      "description": "An action beat in scene timeline.",
+      "required": ["type", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "action"
+        },
+        "text": {
+          "type": "string",
+          "description": "Visible or audible action text.",
+          "minLength": 1
+        }
+      }
+    },
+    "timelineDialogue": {
+      "type": "object",
+      "description": "A dialogue line in scene timeline.",
+      "required": ["type", "character", "line"],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "dialogue"
+        },
         "character": {
           "type": "string",
           "description": "Name of the speaking character.",
