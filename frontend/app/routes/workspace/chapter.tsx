@@ -1,10 +1,14 @@
 import type { Route } from "./+types/chapter";
+import { useOutletContext } from "react-router";
 
 import { sampleScript } from "~/lib/script-sample";
+import type { WorkspaceOutletContext } from "~/routes/workspace";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
 export default function ChapterInspector({ params }: Route.ComponentProps) {
+  const { chapters } = useOutletContext<WorkspaceOutletContext>();
   const chapterId = Number(params.chapterId);
+  const chapter = chapters.find((item) => item.index === chapterId);
   const scenes = sampleScript.script.scenes.filter((scene) =>
     scene.source_chapters.includes(chapterId),
   );
@@ -12,11 +16,12 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>source_chapters: {params.chapterId}</CardTitle>
+        <CardTitle>{chapter?.title ?? `第 ${params.chapterId} 章`}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Field label="chapter" value={`第 ${params.chapterId} 章`} />
-        <Field label="scene_count" value={String(scenes.length)} />
+        <Field label="章节" value={`第 ${params.chapterId} 章`} />
+        <TextField label="内容" value={chapter?.content ?? "-"} />
+        <Field label="场景数量" value={String(scenes.length)} />
         <div className="space-y-2">
           {scenes.map((scene) => (
             <div key={scene.id} className="rounded-md border p-3">
@@ -33,6 +38,15 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+function TextField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-md border p-3">
+      <div className="text-muted-foreground">{label}</div>
+      <div className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap">{value}</div>
+    </div>
   );
 }
 

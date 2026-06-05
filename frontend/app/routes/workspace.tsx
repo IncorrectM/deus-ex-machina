@@ -1,9 +1,12 @@
 import type { Route } from "./+types/workspace";
 import type * as React from "react";
 import { Download, RefreshCcw, Settings, WandSparkles } from "lucide-react";
+import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
+import type { NovelChapter } from "~/lib/novel/chapter-splitter";
 import { sampleScript } from "~/lib/script-sample";
+import { loadNovelChapters } from "~/lib/novel/novel-workflow";
 import { Button } from "~/components/ui/button";
 import {
   Card,
@@ -16,10 +19,31 @@ export function meta({}: Route.MetaArgs) {
   return [{ title: "工作台 | Deus Ex Machina" }];
 }
 
+export type WorkspaceOutletContext = {
+  chapters: NovelChapter[];
+};
+
+const fallbackChapters: NovelChapter[] = sampleScript.script.metadata.source_chapters.map(
+  (chapter) => ({
+    index: chapter,
+    title: `第 ${chapter} 章`,
+    content: "尚未上传或粘贴小说正文。",
+  }),
+);
+
 export default function Workspace() {
   const { metadata, characters, scenes, adaptation_notes } = sampleScript.script;
+  const [chapters, setChapters] = useState<NovelChapter[]>(fallbackChapters);
   const location = useLocation();
   const isWorkspaceIndex = location.pathname === "/workspace";
+
+  useEffect(() => {
+    const storedChapters = loadNovelChapters();
+
+    if (storedChapters.length > 0) {
+      setChapters(storedChapters);
+    }
+  }, []);
 
   return (
     <main className="grid min-h-dvh grid-cols-[240px_minmax(420px,1fr)_400px] bg-background">
@@ -34,14 +58,16 @@ export default function Workspace() {
         </div>
 
         <nav className="flex-1 space-y-2">
-          {metadata.source_chapters.map((chapter) => (
+          {chapters.map((chapter) => (
             <Button
               asChild
-              key={chapter}
+              key={chapter.index}
               variant="ghost"
               className="w-full justify-start"
             >
-              <Link to={`/workspace/chapters/${chapter}`}>第 {chapter} 章</Link>
+              <Link to={`/workspace/chapters/${chapter.index}`}>
+                {chapter.title}
+              </Link>
             </Button>
           ))}
         </nav>
@@ -133,13 +159,17 @@ export default function Workspace() {
 
       <section className="bg-muted/20 p-6">
         <h2 className="mb-4 text-sm font-medium">工作台</h2>
-        {isWorkspaceIndex ? <WorkspaceOverview /> : <Outlet />}
+        {isWorkspaceIndex ? (
+          <WorkspaceOverview chapters={chapters} />
+        ) : (
+          <Outlet context={{ chapters } satisfies WorkspaceOutletContext} />
+        )}
       </section>
     </main>
   );
 }
 
-function WorkspaceOverview() {
+function WorkspaceOverview({ chapters }: { chapters: NovelChapter[] }) {
   const { metadata, adaptation_notes } = sampleScript.script;
 
   return (
@@ -150,7 +180,11 @@ function WorkspaceOverview() {
       <CardContent className="space-y-3">
         <Field label="title" value={metadata.title} />
         <Field label="source_title" value={metadata.source_title ?? "-"} />
-        <Field label="source_chapters" value={metadata.source_chapters.join(", ")} />
+        <Field
+          label="source_chapters"
+          value={chapters.map((chapter) => chapter.index).join(", ")}
+        />
+        <Field label="chapter_count" value={String(chapters.length)} />
         <Field label="logline" value={metadata.logline ?? "-"} />
         <Field
           label="adaptation_notes"
