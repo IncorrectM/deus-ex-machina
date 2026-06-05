@@ -1,6 +1,12 @@
 import type { Route } from "./+types/workspace";
 import type * as React from "react";
-import { Download, RefreshCcw, Settings, WandSparkles } from "lucide-react";
+import {
+  Download,
+  Merge,
+  RefreshCcw,
+  Settings,
+  WandSparkles,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
@@ -10,7 +16,11 @@ import { sampleScript } from "~/lib/script-sample";
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
+  mergeNovelChapters,
+  renameNovelChapter,
   saveChapterSceneSummaries,
+  saveNovelChapters,
+  splitNovelChapter,
 } from "~/lib/novel/novel-workflow";
 import type { ChapterSceneSummaryList } from "~/types/script";
 import { Button } from "~/components/ui/button";
@@ -20,6 +30,16 @@ import {
   CardHeader,
   CardTitle,
 } from "~/components/ui/card";
+import { Checkbox } from "~/components/ui/checkbox";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "~/components/ui/dialog";
+import { Input } from "~/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "工作台 | Deus Ex Machina" }];
@@ -29,6 +49,11 @@ export type WorkspaceOutletContext = {
   chapters: NovelChapter[];
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapterSceneSummaryStatuses: Record<number, ChapterSceneSummaryStatus>;
+  splitChapter: (
+    chapterIndex: number,
+    parts: { title: string; content: string }[],
+  ) => void;
+  renameChapter: (chapterIndex: number, title: string) => void;
 };
 
 export type ChapterSceneSummaryStatus =
@@ -54,16 +79,26 @@ export default function Workspace() {
   >([]);
   const [chapterSceneSummaryStatuses, setChapterSceneSummaryStatuses] =
     useState<Record<number, ChapterSceneSummaryStatus>>({});
+  const [hasStoredNovelChapters, setHasStoredNovelChapters] = useState(false);
+  const [isSelectingChapters, setIsSelectingChapters] = useState(false);
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const [mergeTitle, setMergeTitle] = useState("");
+  const [selectedChapterIndexes, setSelectedChapterIndexes] = useState<
+    number[]
+  >([]);
+  const summaryRunIdRef = useRef(0);
   const summaryTaskStartedRef = useRef(false);
   const location = useLocation();
   const isWorkspaceIndex = location.pathname === "/workspace";
 
   useEffect(() => {
     const storedChapters = loadNovelChapters();
+    const hasStoredChapters = storedChapters.length > 0;
     const nextChapters =
-      storedChapters.length > 0 ? storedChapters : fallbackChapters;
+      hasStoredChapters ? storedChapters : fallbackChapters;
     const storedSummaries = loadChapterSceneSummaries();
 
+    setHasStoredNovelChapters(hasStoredChapters);
     setChapters(nextChapters);
     setChapterSceneSummaries(storedSummaries);
 
@@ -74,17 +109,23 @@ export default function Workspace() {
       Object.fromEntries(
         nextChapters.map((chapter) => [
           chapter.index,
-          summarizedChapterIndexes.has(chapter.index) ? "done" : "pending",
+          hasStoredChapters && summarizedChapterIndexes.has(chapter.index)
+            ? "done"
+            : hasStoredChapters
+              ? "pending"
+              : "idle",
         ]),
       ),
     );
+  }, []);
 
-    if (summaryTaskStartedRef.current || storedChapters.length === 0) {
+  useEffect(() => {
+    if (!hasStoredNovelChapters || summaryTaskStartedRef.current) {
       return;
     }
 
-    const pendingChapters = nextChapters.filter(
-      (chapter) => !summarizedChapterIndexes.has(chapter.index),
+    const pendingChapters = chapters.filter(
+      (chapter) => chapterSceneSummaryStatuses[chapter.index] === "pending",
     );
 
     if (pendingChapters.length === 0) {
@@ -92,9 +133,16 @@ export default function Workspace() {
     }
 
     summaryTaskStartedRef.current = true;
+    const summaryRunId = summaryRunIdRef.current + 1;
+    summaryRunIdRef.current = summaryRunId;
+
     void summarizeChapterScenes(pendingChapters, {
       concurrency: 3,
       onChapterComplete: (_chapter, summary) => {
+        if (summaryRunIdRef.current !== summaryRunId) {
+          return;
+        }
+
         setChapterSceneSummaries((currentSummaries) => {
           const nextSummaries = mergeChapterSceneSummary(
             currentSummaries,
@@ -105,6 +153,10 @@ export default function Workspace() {
         });
       },
       onChapterError: (chapter) => {
+        if (summaryRunIdRef.current !== summaryRunId) {
+          return;
+        }
+
         setChapterSummaryStatus(
           setChapterSceneSummaryStatuses,
           chapter.index,
@@ -112,6 +164,10 @@ export default function Workspace() {
         );
       },
       onChapterStart: (chapter) => {
+        if (summaryRunIdRef.current !== summaryRunId) {
+          return;
+        }
+
         setChapterSummaryStatus(
           setChapterSceneSummaryStatuses,
           chapter.index,
@@ -119,41 +175,152 @@ export default function Workspace() {
         );
       },
       onProgress: (_completed, _total, chapter) => {
+        if (summaryRunIdRef.current !== summaryRunId) {
+          return;
+        }
+
         setChapterSummaryStatus(
           setChapterSceneSummaryStatuses,
           chapter.index,
           "done",
         );
       },
-    }).catch((error) => {
-      console.error(`Background scene summary failed: ${error}`);
-    });
-  }, []);
+    })
+      .catch((error) => {
+        console.error(`Background scene summary failed: ${error}`);
+      })
+      .finally(() => {
+        if (summaryRunIdRef.current === summaryRunId) {
+          summaryTaskStartedRef.current = false;
+        }
+      });
+  }, [chapters, chapterSceneSummaryStatuses]);
+
+  function handleMergeChapters() {
+    if (selectedChapterIndexes.length < 2 || !mergeTitle.trim()) {
+      return;
+    }
+
+    const nextChapters = mergeNovelChapters(
+      chapters,
+      selectedChapterIndexes,
+      mergeTitle.trim(),
+    );
+
+    resetChapters(nextChapters);
+    setSelectedChapterIndexes([]);
+    setMergeTitle("");
+    setMergeDialogOpen(false);
+    setIsSelectingChapters(false);
+  }
+
+  function handleSplitChapter(
+    chapterIndex: number,
+    parts: { title: string; content: string }[],
+  ) {
+    resetChapters(splitNovelChapter(chapters, chapterIndex, parts));
+  }
+
+  function handleRenameChapter(chapterIndex: number, title: string) {
+    resetChapters(renameNovelChapter(chapters, chapterIndex, title));
+  }
+
+  function resetChapters(nextChapters: NovelChapter[]) {
+    summaryRunIdRef.current += 1;
+    summaryTaskStartedRef.current = false;
+    setChapters(nextChapters);
+    setHasStoredNovelChapters(true);
+    saveNovelChapters(nextChapters);
+    setChapterSceneSummaries([]);
+    saveChapterSceneSummaries([]);
+    setChapterSceneSummaryStatuses(
+      Object.fromEntries(
+        nextChapters.map((chapter) => [chapter.index, "pending"]),
+      ),
+    );
+  }
 
   return (
     <main className="grid min-h-dvh grid-cols-[240px_minmax(420px,1fr)_400px] bg-background">
       <aside className="flex min-h-dvh flex-col border-r bg-sidebar p-4">
         <div className="mb-4 flex items-center justify-between">
           <h1 className="text-sm font-medium">章节导航</h1>
-          <Button asChild variant="ghost" size="icon-sm" aria-label="生成设置">
-            <Link to="/workspace/settings">
-              <Settings className="size-4" />
-            </Link>
-          </Button>
+          <div className="flex items-center gap-1">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={() => {
+                    setIsSelectingChapters((value) => !value);
+                    setSelectedChapterIndexes([]);
+                  }}
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="选择章节"
+                >
+                  <Merge className="size-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {isSelectingChapters ? "取消选择" : "选择章节进行合并"}
+              </TooltipContent>
+            </Tooltip>
+            {/* <Button asChild variant="ghost" size="icon-sm" aria-label="生成设置">
+              <Link to="/workspace/settings">
+                <Settings className="size-4" />
+              </Link>
+            </Button> */}
+          </div>
         </div>
+
+        {isSelectingChapters ? (
+          <div className="mb-3 grid grid-cols-2 gap-2">
+            <Button
+              disabled={selectedChapterIndexes.length < 2}
+              onClick={() => setMergeDialogOpen(true)}
+              variant="outline"
+            >
+              合并
+            </Button>
+            <Button
+              onClick={() => {
+                setIsSelectingChapters(false);
+                setSelectedChapterIndexes([]);
+              }}
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </div>
+        ) : null}
 
         <nav className="flex-1 space-y-2">
           {chapters.map((chapter) => (
-            <Button
-              asChild
+            <div
               key={chapter.index}
-              variant="ghost"
-              className="w-full justify-start"
+              className="flex items-center gap-2 rounded-md hover:bg-muted"
             >
-              <Link to={`/workspace/chapters/${chapter.index}`}>
-                {chapter.title}
-              </Link>
-            </Button>
+              {isSelectingChapters ? (
+                <Checkbox
+                  checked={selectedChapterIndexes.includes(chapter.index)}
+                  onCheckedChange={(checked) => {
+                    setSelectedChapterIndexes((indexes) =>
+                      checked
+                        ? [...indexes, chapter.index]
+                        : indexes.filter((index) => index !== chapter.index),
+                    );
+                  }}
+                />
+              ) : null}
+              <Button
+                asChild
+                variant="ghost"
+                className="min-w-0 flex-1 justify-start"
+              >
+                <Link to={`/workspace/chapters/${chapter.index}`}>
+                  <span className="truncate">{chapter.title}</span>
+                </Link>
+              </Button>
+            </div>
           ))}
         </nav>
 
@@ -253,11 +420,44 @@ export default function Workspace() {
                 chapters,
                 chapterSceneSummaries,
                 chapterSceneSummaryStatuses,
+                renameChapter: handleRenameChapter,
+                splitChapter: handleSplitChapter,
               } satisfies WorkspaceOutletContext
             }
           />
         )}
       </section>
+      <Dialog open={mergeDialogOpen} onOpenChange={setMergeDialogOpen}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>合并章节</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="text-muted-foreground">
+              已选择 {selectedChapterIndexes.length} 个章节
+            </div>
+            <Input
+              onChange={(event) => setMergeTitle(event.target.value)}
+              placeholder="新的章节标题"
+              value={mergeTitle}
+            />
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={selectedChapterIndexes.length < 2 || !mergeTitle.trim()}
+              onClick={handleMergeChapters}
+            >
+              确定
+            </Button>
+            <Button
+              onClick={() => setMergeDialogOpen(false)}
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

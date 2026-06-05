@@ -69,3 +69,88 @@ export function createSceneSummaryRouteId(
 ) {
   return `chapter-${chapterIndex}-scene-${sceneIndex + 1}`;
 }
+
+export function mergeNovelChapters(
+  chapters: NovelChapter[],
+  selectedChapterIndexes: number[],
+  title: string,
+) {
+  const selectedIndexes = new Set(selectedChapterIndexes);
+  const firstSelectedIndex = chapters.findIndex((chapter) =>
+    selectedIndexes.has(chapter.index),
+  );
+
+  if (firstSelectedIndex < 0) {
+    return chapters;
+  }
+
+  const selectedChapters = chapters.filter((chapter) =>
+    selectedIndexes.has(chapter.index),
+  );
+  const mergedChapter: NovelChapter = {
+    index: 0,
+    title,
+    content: selectedChapters
+      .map((chapter) => `${chapter.title}\n\n${chapter.content}`)
+      .join("\n\n"),
+  };
+
+  const mergedChapters = [
+    ...chapters
+      .slice(0, firstSelectedIndex)
+      .filter((chapter) => !selectedIndexes.has(chapter.index)),
+    mergedChapter,
+    ...chapters
+      .slice(firstSelectedIndex)
+      .filter((chapter) => !selectedIndexes.has(chapter.index)),
+  ];
+
+  return mergedChapters.map((chapter, index) => ({
+    ...chapter,
+    index: index + 1,
+  }));
+}
+
+export type NovelChapterPart = {
+  title: string;
+  content: string;
+};
+
+export function splitNovelChapter(
+  chapters: NovelChapter[],
+  chapterIndex: number,
+  parts: NovelChapterPart[],
+) {
+  const targetIndex = chapters.findIndex(
+    (chapter) => chapter.index === chapterIndex,
+  );
+
+  if (targetIndex < 0) {
+    return chapters;
+  }
+
+  const nextChapters = [
+    ...chapters.slice(0, targetIndex),
+    ...parts.map((part) => ({
+      index: 0,
+      title: part.title,
+      content: part.content,
+    })),
+    ...chapters.slice(targetIndex + 1),
+  ];
+
+  return nextChapters.map((chapter, index) => ({
+    ...chapter,
+    index: index + 1,
+  }));
+}
+
+export function renameNovelChapter(
+  chapters: NovelChapter[],
+  chapterIndex: number,
+  title: string,
+) {
+  return chapters.map((chapter) =>
+    chapter.index === chapterIndex ? { ...chapter, title } : chapter,
+  );
+}
