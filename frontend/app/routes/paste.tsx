@@ -12,7 +12,10 @@ import {
 } from "~/components/ui/dialog";
 import { Textarea } from "~/components/ui/textarea";
 import { splitNovelChapters } from "~/lib/novel/chapter-splitter";
-import { saveNovelChapters } from "~/lib/novel/novel-workflow";
+import {
+  saveChapterSceneSummaries,
+  saveNovelChapters,
+} from "~/lib/novel/novel-workflow";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "粘贴文本 | Deus Ex Machina" }];
@@ -21,11 +24,20 @@ export function meta({}: Route.MetaArgs) {
 export default function PasteDialog() {
   const navigate = useNavigate();
   const [novelText, setNovelText] = useState("");
+  const [error, setError] = useState<string | null>(null);
 
   function handleConfirm() {
-    const chapters = splitNovelChapters(novelText);
-    saveNovelChapters(chapters);
-    navigate("/workspace");
+    setError(null);
+
+    try {
+      const chapters = splitNovelChapters(novelText);
+
+      saveNovelChapters(chapters);
+      saveChapterSceneSummaries([]);
+      navigate("/workspace");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "章节拆分失败");
+    }
   }
 
   return (
@@ -41,8 +53,12 @@ export default function PasteDialog() {
             placeholder="粘贴小说正文"
             value={novelText}
           />
+          {error ? <p className="text-destructive">{error}</p> : null}
           <DialogFooter>
-            <Button disabled={!novelText.trim()} onClick={handleConfirm}>
+            <Button
+              disabled={!novelText.trim()}
+              onClick={handleConfirm}
+            >
               确定
             </Button>
             <Button asChild variant="secondary">

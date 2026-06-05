@@ -17,7 +17,10 @@ import {
 } from "~/components/ui/field";
 import { Input } from "~/components/ui/input";
 import { splitNovelChapters } from "~/lib/novel/chapter-splitter";
-import { saveNovelChapters } from "~/lib/novel/novel-workflow";
+import {
+  saveChapterSceneSummaries,
+  saveNovelChapters,
+} from "~/lib/novel/novel-workflow";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "加载文件 | Deus Ex Machina" }];
@@ -26,16 +29,28 @@ export function meta({}: Route.MetaArgs) {
 export default function UploadDialog() {
   const navigate = useNavigate();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [isReading, setIsReading] = useState(false);
 
   async function handleConfirm() {
     if (!selectedFile) {
       return;
     }
 
-    const novelText = await selectedFile.text();
-    const chapters = splitNovelChapters(novelText);
-    saveNovelChapters(chapters);
-    navigate("/workspace");
+    setError(null);
+    setIsReading(true);
+
+    try {
+      const novelText = await selectedFile.text();
+      const chapters = splitNovelChapters(novelText);
+
+      saveNovelChapters(chapters);
+      saveChapterSceneSummaries([]);
+      navigate("/workspace");
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "章节拆分失败");
+      setIsReading(false);
+    }
   }
 
   return (
@@ -61,11 +76,15 @@ export default function UploadDialog() {
             </FieldDescription>
           </Field>
 
+          {error ? <p className="text-destructive">{error}</p> : null}
           <DialogFooter>
-            <Button disabled={!selectedFile} onClick={handleConfirm}>
-              确定
+            <Button
+              disabled={!selectedFile || isReading}
+              onClick={handleConfirm}
+            >
+              {isReading ? "读取中" : "确定"}
             </Button>
-            <Button asChild variant="secondary">
+            <Button asChild disabled={isReading} variant="secondary">
               <Link to="/">取消</Link>
             </Button>
           </DialogFooter>

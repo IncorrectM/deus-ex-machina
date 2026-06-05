@@ -1,12 +1,18 @@
 import type { Route } from "./+types/workspace";
 import type * as React from "react";
 import { Download, RefreshCcw, Settings, WandSparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
+import { summarizeChapterScenes } from "~/lib/ai/summarize-chapter-scenes";
 import type { NovelChapter } from "~/lib/novel/chapter-splitter";
 import { sampleScript } from "~/lib/script-sample";
-import { loadNovelChapters } from "~/lib/novel/novel-workflow";
+import {
+  loadChapterSceneSummaries,
+  loadNovelChapters,
+  saveChapterSceneSummaries,
+} from "~/lib/novel/novel-workflow";
+import type { ChapterSceneSummaryList } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
   Card,
@@ -21,7 +27,16 @@ export function meta({}: Route.MetaArgs) {
 
 export type WorkspaceOutletContext = {
   chapters: NovelChapter[];
+  chapterSceneSummaries: ChapterSceneSummaryList[];
+  chapterSceneSummaryStatuses: Record<number, ChapterSceneSummaryStatus>;
 };
+
+export type ChapterSceneSummaryStatus =
+  | "idle"
+  | "pending"
+  | "loading"
+  | "done"
+  | "error";
 
 const fallbackChapters: NovelChapter[] = sampleScript.script.metadata.source_chapters.map(
   (chapter) => ({
@@ -34,15 +49,85 @@ const fallbackChapters: NovelChapter[] = sampleScript.script.metadata.source_cha
 export default function Workspace() {
   const { metadata, characters, scenes, adaptation_notes } = sampleScript.script;
   const [chapters, setChapters] = useState<NovelChapter[]>(fallbackChapters);
+  const [chapterSceneSummaries, setChapterSceneSummaries] = useState<
+    ChapterSceneSummaryList[]
+  >([]);
+  const [chapterSceneSummaryStatuses, setChapterSceneSummaryStatuses] =
+    useState<Record<number, ChapterSceneSummaryStatus>>({});
+  const summaryTaskStartedRef = useRef(false);
   const location = useLocation();
   const isWorkspaceIndex = location.pathname === "/workspace";
 
   useEffect(() => {
     const storedChapters = loadNovelChapters();
+    const nextChapters =
+      storedChapters.length > 0 ? storedChapters : fallbackChapters;
+    const storedSummaries = loadChapterSceneSummaries();
 
-    if (storedChapters.length > 0) {
-      setChapters(storedChapters);
+    setChapters(nextChapters);
+    setChapterSceneSummaries(storedSummaries);
+
+    const summarizedChapterIndexes = new Set(
+      storedSummaries.map((summary) => summary.chapter_index),
+    );
+    setChapterSceneSummaryStatuses(
+      Object.fromEntries(
+        nextChapters.map((chapter) => [
+          chapter.index,
+          summarizedChapterIndexes.has(chapter.index) ? "done" : "pending",
+        ]),
+      ),
+    );
+
+    if (summaryTaskStartedRef.current || storedChapters.length === 0) {
+      return;
     }
+
+    const pendingChapters = nextChapters.filter(
+      (chapter) => !summarizedChapterIndexes.has(chapter.index),
+    );
+
+    if (pendingChapters.length === 0) {
+      return;
+    }
+
+    summaryTaskStartedRef.current = true;
+    void summarizeChapterScenes(pendingChapters, {
+      concurrency: 3,
+      onChapterComplete: (_chapter, summary) => {
+        setChapterSceneSummaries((currentSummaries) => {
+          const nextSummaries = mergeChapterSceneSummary(
+            currentSummaries,
+            summary,
+          );
+          saveChapterSceneSummaries(nextSummaries);
+          return nextSummaries;
+        });
+      },
+      onChapterError: (chapter) => {
+        setChapterSummaryStatus(
+          setChapterSceneSummaryStatuses,
+          chapter.index,
+          "error",
+        );
+      },
+      onChapterStart: (chapter) => {
+        setChapterSummaryStatus(
+          setChapterSceneSummaryStatuses,
+          chapter.index,
+          "loading",
+        );
+      },
+      onProgress: (_completed, _total, chapter) => {
+        setChapterSummaryStatus(
+          setChapterSceneSummaryStatuses,
+          chapter.index,
+          "done",
+        );
+      },
+    }).catch((error) => {
+      console.error(`Background scene summary failed: ${error}`);
+    });
   }, []);
 
   return (
@@ -162,11 +247,44 @@ export default function Workspace() {
         {isWorkspaceIndex ? (
           <WorkspaceOverview chapters={chapters} />
         ) : (
-          <Outlet context={{ chapters } satisfies WorkspaceOutletContext} />
+          <Outlet
+            context={
+              {
+                chapters,
+                chapterSceneSummaries,
+                chapterSceneSummaryStatuses,
+              } satisfies WorkspaceOutletContext
+            }
+          />
         )}
       </section>
     </main>
   );
+}
+
+function mergeChapterSceneSummary(
+  summaries: ChapterSceneSummaryList[],
+  nextSummary: ChapterSceneSummaryList,
+) {
+  return [
+    ...summaries.filter(
+      (summary) => summary.chapter_index !== nextSummary.chapter_index,
+    ),
+    nextSummary,
+  ].sort((first, second) => first.chapter_index - second.chapter_index);
+}
+
+function setChapterSummaryStatus(
+  setStatuses: React.Dispatch<
+    React.SetStateAction<Record<number, ChapterSceneSummaryStatus>>
+  >,
+  chapterIndex: number,
+  status: ChapterSceneSummaryStatus,
+) {
+  setStatuses((statuses) => ({
+    ...statuses,
+    [chapterIndex]: status,
+  }));
 }
 
 function WorkspaceOverview({ chapters }: { chapters: NovelChapter[] }) {
