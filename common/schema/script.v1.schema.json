@@ -1,0 +1,275 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/IncorrectM/deus-ex-machina/script.v1.schema.json",
+  "title": "Novel to Screenplay YAML Schema",
+  "description": "A basic schema for validating AI-generated screenplay drafts converted from novel chapters.",
+  "type": "object",
+  "required": ["script"],
+  "additionalProperties": false,
+  "properties": {
+    "script": {
+      "type": "object",
+      "description": "Root object of the adapted screenplay.",
+      "required": ["metadata", "characters", "scenes"],
+      "additionalProperties": false,
+      "properties": {
+        "metadata": {
+          "$ref": "#/$defs/metadata"
+        },
+        "characters": {
+          "type": "array",
+          "description": "List of characters appearing in the screenplay.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/character"
+          }
+        },
+        "scenes": {
+          "type": "array",
+          "description": "List of screenplay scenes.",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/scene"
+          }
+        },
+        "adaptation_notes": {
+          "type": "array",
+          "description": "Notes explaining important adaptation decisions.",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      }
+    }
+  },
+  "$defs": {
+    "metadata": {
+      "type": "object",
+      "description": "Basic information about the screenplay and the source novel.",
+      "required": ["title", "source_chapters", "language", "version"],
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "description": "Title of the adapted screenplay.",
+          "minLength": 1
+        },
+        "source_title": {
+          "type": "string",
+          "description": "Title of the original novel.",
+          "minLength": 1
+        },
+        "source_chapters": {
+          "type": "array",
+          "description": "Novel chapters used for this adaptation.",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "language": {
+          "type": "string",
+          "description": "Language code of the screenplay.",
+          "examples": ["zh-CN", "en-US"]
+        },
+        "version": {
+          "type": "string",
+          "description": "Schema or screenplay version.",
+          "examples": ["0.1"]
+        },
+        "genre": {
+          "type": "array",
+          "description": "Genre tags of the screenplay.",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "logline": {
+          "type": "string",
+          "description": "One-sentence summary of the story."
+        }
+      }
+    },
+    "character": {
+      "type": "object",
+      "description": "A character in the screenplay.",
+      "required": ["id", "name"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique character identifier.",
+          "pattern": "^C[0-9]{3}$",
+          "examples": ["C001"]
+        },
+        "name": {
+          "type": "string",
+          "description": "Character name.",
+          "minLength": 1
+        },
+        "role": {
+          "type": "string",
+          "description": "Narrative role of the character.",
+          "enum": [
+            "protagonist",
+            "antagonist",
+            "supporting",
+            "minor",
+            "unknown"
+          ],
+          "default": "unknown"
+        },
+        "description": {
+          "type": "string",
+          "description": "Brief description of the character."
+        },
+        "first_appearance": {
+          "type": "string",
+          "description": "Scene ID where the character first appears.",
+          "pattern": "^S[0-9]{3}$",
+          "examples": ["S001"]
+        }
+      }
+    },
+    "scene": {
+      "type": "object",
+      "description": "A single screenplay scene.",
+      "required": [
+        "id",
+        "source_chapters",
+        "heading",
+        "characters_present",
+        "action"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique scene identifier.",
+          "pattern": "^S[0-9]{3}$",
+          "examples": ["S001"]
+        },
+        "title": {
+          "type": "string",
+          "description": "Short title of the scene."
+        },
+        "source_chapters": {
+          "type": "array",
+          "description": "Novel chapters used as the source of this scene.",
+          "minItems": 1,
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "heading": {
+          "$ref": "#/$defs/heading"
+        },
+        "summary": {
+          "type": "string",
+          "description": "Brief summary of the scene."
+        },
+        "characters_present": {
+          "type": "array",
+          "description": "Character IDs appearing in this scene.",
+          "items": {
+            "type": "string",
+            "pattern": "^C[0-9]{3}$"
+          },
+          "default": []
+        },
+        "action": {
+          "type": "array",
+          "description": "Visible or audible actions in the scene.",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "dialogue": {
+          "type": "array",
+          "description": "Dialogue lines in the scene.",
+          "items": {
+            "$ref": "#/$defs/dialogue"
+          },
+          "default": []
+        },
+        "transition": {
+          "type": "string",
+          "description": "Transition to the next scene.",
+          "enum": [
+            "CUT TO",
+            "FADE IN",
+            "FADE OUT",
+            "DISSOLVE TO",
+            "MATCH CUT",
+            "SMASH CUT",
+            "CUT TO BLACK",
+            "NONE"
+          ],
+          "default": "NONE"
+        }
+      }
+    },
+    "heading": {
+      "type": "object",
+      "description": "Scene heading information.",
+      "required": ["location", "time"],
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "type": "string",
+          "description": "Scene location.",
+          "minLength": 1
+        },
+        "time": {
+          "type": "string",
+          "description": "Scene time.",
+          "minLength": 1,
+          "examples": ["清晨", "傍晚", "夜", "三天后"]
+        },
+        "interior_exterior": {
+          "type": "string",
+          "description": "Whether the scene is interior or exterior.",
+          "enum": ["INT", "EXT", "INT/EXT", "UNKNOWN"],
+          "default": "UNKNOWN"
+        }
+      }
+    },
+    "dialogue": {
+      "type": "object",
+      "description": "A single dialogue line.",
+      "required": ["character", "line"],
+      "additionalProperties": false,
+      "properties": {
+        "character": {
+          "type": "string",
+          "description": "Name of the speaking character.",
+          "minLength": 1
+        },
+        "character_id": {
+          "type": "string",
+          "description": "ID of the speaking character.",
+          "pattern": "^C[0-9]{3}$"
+        },
+        "line": {
+          "type": "string",
+          "description": "Dialogue text.",
+          "minLength": 1
+        },
+        "emotion": {
+          "type": "string",
+          "description": "Emotion or tone of the line."
+        },
+        "parenthetical": {
+          "type": "string",
+          "description": "Short performance instruction."
+        }
+      }
+    }
+  }
+}
