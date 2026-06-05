@@ -5,3 +5,10 @@
 # React Router
 /.react-router/
 /build/
+
+# 导出的 UI 设计图
+/ui/*.png
+/ui/*.jpg
+/ui/*.jpeg
+/ui/*.svg
+/ui/*.pdf
