@@ -21,6 +21,7 @@ import {
   saveChapterSceneSummaries,
   saveNovelChapters,
 } from "~/lib/novel/novel-workflow";
+import { clearScriptDocument } from "~/lib/script-workflow";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "加载文件 | Deus Ex Machina" }];
@@ -46,6 +47,7 @@ export default function UploadDialog() {
 
       saveNovelChapters(chapters);
       saveChapterSceneSummaries([]);
+      clearScriptDocument();
       navigate("/workspace");
     } catch (error) {
       setError(error instanceof Error ? error.message : "章节拆分失败");

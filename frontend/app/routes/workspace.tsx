@@ -11,8 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
 import { summarizeChapterScenes } from "~/lib/ai/summarize-chapter-scenes";
+import { generateScriptStructureWithRetry } from "~/lib/ai/generate-script-structure";
 import type { NovelChapter } from "~/lib/novel/chapter-splitter";
 import { sampleScript } from "~/lib/script-sample";
+import {
+  clearScriptDocument,
+  loadScriptDocument,
+  saveScriptDocument,
+} from "~/lib/script-workflow";
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
@@ -22,7 +28,7 @@ import {
   saveNovelChapters,
   splitNovelChapter,
 } from "~/lib/novel/novel-workflow";
-import type { ChapterSceneSummaryList } from "~/types/script";
+import type { ChapterSceneSummaryList, ScriptDocument } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
   Card,
@@ -39,6 +45,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { LoadingOverlay } from "~/components/loading-overlay";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 
 export function meta({}: Route.MetaArgs) {
@@ -49,6 +56,7 @@ export type WorkspaceOutletContext = {
   chapters: NovelChapter[];
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapterSceneSummaryStatuses: Record<number, ChapterSceneSummaryStatus>;
+  scriptDocument: ScriptDocument;
   splitChapter: (
     chapterIndex: number,
     parts: { title: string; content: string }[],
@@ -72,7 +80,10 @@ const fallbackChapters: NovelChapter[] = sampleScript.script.metadata.source_cha
 );
 
 export default function Workspace() {
-  const { metadata, characters, scenes, adaptation_notes } = sampleScript.script;
+  const [scriptDocument, setScriptDocument] =
+    useState<ScriptDocument>(sampleScript);
+  const { metadata, characters, scenes, adaptation_notes } =
+    scriptDocument.script;
   const [chapters, setChapters] = useState<NovelChapter[]>(fallbackChapters);
   const [chapterSceneSummaries, setChapterSceneSummaries] = useState<
     ChapterSceneSummaryList[]
@@ -83,6 +94,10 @@ export default function Workspace() {
   const [isSelectingChapters, setIsSelectingChapters] = useState(false);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const [mergeTitle, setMergeTitle] = useState("");
+  const [scriptGenerationError, setScriptGenerationError] = useState<
+    string | null
+  >(null);
+  const [scriptGenerationLoading, setScriptGenerationLoading] = useState(false);
   const [selectedChapterIndexes, setSelectedChapterIndexes] = useState<
     number[]
   >([]);
@@ -92,11 +107,16 @@ export default function Workspace() {
   const isWorkspaceIndex = location.pathname === "/workspace";
 
   useEffect(() => {
+    const storedScript = loadScriptDocument();
     const storedChapters = loadNovelChapters();
     const hasStoredChapters = storedChapters.length > 0;
     const nextChapters =
       hasStoredChapters ? storedChapters : fallbackChapters;
     const storedSummaries = loadChapterSceneSummaries();
+
+    if (storedScript) {
+      setScriptDocument(storedScript);
+    }
 
     setHasStoredNovelChapters(hasStoredChapters);
     setChapters(nextChapters);
@@ -229,6 +249,8 @@ export default function Workspace() {
     summaryRunIdRef.current += 1;
     summaryTaskStartedRef.current = false;
     setChapters(nextChapters);
+    setScriptDocument(sampleScript);
+    clearScriptDocument();
     setHasStoredNovelChapters(true);
     saveNovelChapters(nextChapters);
     setChapterSceneSummaries([]);
@@ -238,6 +260,27 @@ export default function Workspace() {
         nextChapters.map((chapter) => [chapter.index, "pending"]),
       ),
     );
+  }
+
+  async function handleGenerateScriptStructure() {
+    setScriptGenerationError(null);
+    setScriptGenerationLoading(true);
+
+    try {
+      const nextScriptDocument = await generateScriptStructureWithRetry({
+        chapterSceneSummaries,
+        chapters,
+      });
+
+      setScriptDocument(nextScriptDocument);
+      saveScriptDocument(nextScriptDocument);
+      setScriptGenerationLoading(false);
+    } catch (error) {
+      setScriptGenerationError(
+        error instanceof Error ? error.message : "剧本结构生成失败",
+      );
+      setScriptGenerationLoading(false);
+    }
   }
 
   return (
@@ -331,7 +374,11 @@ export default function Workspace() {
               重新上传
             </Link>
           </Button>
-          <Button variant="outline">
+          <Button
+            disabled={scriptGenerationLoading}
+            onClick={handleGenerateScriptStructure}
+            variant="outline"
+          >
             <WandSparkles className="size-4" />
             生成
           </Button>
@@ -420,6 +467,7 @@ export default function Workspace() {
                 chapters,
                 chapterSceneSummaries,
                 chapterSceneSummaryStatuses,
+                scriptDocument,
                 renameChapter: handleRenameChapter,
                 splitChapter: handleSplitChapter,
               } satisfies WorkspaceOutletContext
@@ -458,6 +506,21 @@ export default function Workspace() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {(scriptGenerationLoading || scriptGenerationError) ? (
+        <LoadingOverlay
+          description="正在根据章节正文和场景速览生成初始剧本结构"
+          error={scriptGenerationError}
+          onCancel={
+            scriptGenerationError
+              ? () => setScriptGenerationError(null)
+              : undefined
+          }
+          onRetry={scriptGenerationError ? handleGenerateScriptStructure : undefined}
+          title={
+            scriptGenerationError ? "剧本结构生成失败" : "正在生成剧本结构"
+          }
+        />
+      ) : null}
     </main>
   );
 }

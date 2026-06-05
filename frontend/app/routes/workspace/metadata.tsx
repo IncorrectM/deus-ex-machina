@@ -1,8 +1,11 @@
-import { sampleScript } from "~/lib/script-sample";
+import { useOutletContext } from "react-router";
+
+import type { WorkspaceOutletContext } from "~/routes/workspace";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
 export default function MetadataInspector() {
-  const metadata = sampleScript.script.metadata;
+  const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
+  const metadata = scriptDocument.script.metadata;
 
   return (
     <Card>

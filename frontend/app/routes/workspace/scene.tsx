@@ -1,12 +1,14 @@
 import type { Route } from "./+types/scene";
+import { useOutletContext } from "react-router";
 
-import { getCharacterName, sampleScript } from "~/lib/script-sample";
+import type { WorkspaceOutletContext } from "~/routes/workspace";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
 export default function SceneInspector({ params }: Route.ComponentProps) {
+  const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
   const scene =
-    sampleScript.script.scenes.find((item) => item.id === params.sceneId) ??
-    sampleScript.script.scenes[0];
+    scriptDocument.script.scenes.find((item) => item.id === params.sceneId) ??
+    scriptDocument.script.scenes[0];
 
   return (
     <Card>
@@ -24,7 +26,13 @@ export default function SceneInspector({ params }: Route.ComponentProps) {
         <Field label="概要" value={scene.summary ?? "-"} />
         <Field
           label="在场角色"
-          value={scene.characters_present.map(getCharacterName).join(", ") || "-"}
+          value={
+            scene.characters_present
+              .map((characterId) =>
+                getCharacterName(scriptDocument, characterId),
+              )
+              .join(", ") || "-"
+          }
         />
         <ListField label="动作" items={scene.action} />
         <ListField
@@ -42,6 +50,17 @@ export default function SceneInspector({ params }: Route.ComponentProps) {
         <Field label="转场" value={scene.transition ?? "NONE"} />
       </CardContent>
     </Card>
+  );
+}
+
+function getCharacterName(
+  scriptDocument: WorkspaceOutletContext["scriptDocument"],
+  characterId: string,
+) {
+  return (
+    scriptDocument.script.characters.find(
+      (character) => character.id === characterId,
+    )?.name ?? characterId
   );
 }
 

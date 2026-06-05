@@ -1,13 +1,15 @@
 import type { Route } from "./+types/character";
+import { useOutletContext } from "react-router";
 
-import { sampleScript } from "~/lib/script-sample";
+import type { WorkspaceOutletContext } from "~/routes/workspace";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
 export default function CharacterInspector({ params }: Route.ComponentProps) {
+  const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
   const character =
-    sampleScript.script.characters.find(
+    scriptDocument.script.characters.find(
       (item) => item.id === params.characterId,
-    ) ?? sampleScript.script.characters[0];
+    ) ?? scriptDocument.script.characters[0];
 
   return (
     <Card>

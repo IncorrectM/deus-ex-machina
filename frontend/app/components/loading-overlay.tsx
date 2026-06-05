@@ -1,5 +1,6 @@
 import { CheckCircle2, Circle, LoaderCircle, XCircle } from "lucide-react";
 
+import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
 
 export type LoadingOverlayItem = {
@@ -9,22 +10,40 @@ export type LoadingOverlayItem = {
 };
 
 export function LoadingOverlay({
+  cancelLabel = "取消",
   description,
+  error,
   items = [],
+  onCancel,
+  onRetry,
+  retryLabel = "重试",
   title,
 }: {
+  cancelLabel?: string;
   description?: string;
+  error?: string | null;
   items?: LoadingOverlayItem[];
+  onCancel?: () => void;
+  onRetry?: () => void;
+  retryLabel?: string;
   title: string;
 }) {
+  const isError = Boolean(error);
+
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center bg-background/80 backdrop-blur-sm">
       <Card className="w-[min(30rem,calc(100%-2rem))]">
         <CardContent className="flex flex-col gap-4">
           <div className="flex flex-col items-center gap-3 text-center">
-            <LoaderCircle className="size-6 animate-spin text-primary" />
+            {isError ? (
+              <XCircle className="size-6 text-destructive" />
+            ) : (
+              <LoaderCircle className="size-6 animate-spin text-primary" />
+            )}
             <div className="font-medium">{title}</div>
-            {description ? (
+            {error ? (
+              <div className="text-destructive">{error}</div>
+            ) : description ? (
               <div className="text-muted-foreground">{description}</div>
             ) : null}
           </div>
@@ -42,6 +61,17 @@ export function LoadingOverlay({
                   <StatusIcon status={item.status} />
                 </div>
               ))}
+            </div>
+          ) : null}
+
+          {isError && (onRetry || onCancel) ? (
+            <div className="flex justify-end gap-2">
+              {onRetry ? <Button onClick={onRetry}>{retryLabel}</Button> : null}
+              {onCancel ? (
+                <Button onClick={onCancel} variant="secondary">
+                  {cancelLabel}
+                </Button>
+              ) : null}
             </div>
           ) : null}
         </CardContent>
