@@ -6,6 +6,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
 export default function CharacterInspector({ params }: Route.ComponentProps) {
   const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
+  if (!scriptDocument) {
+    return <EmptyInspector title="角色信息" />;
+  }
+
   const character =
     scriptDocument.script.characters.find(
       (item) => item.id === params.characterId,
@@ -25,6 +29,21 @@ export default function CharacterInspector({ params }: Route.ComponentProps) {
           label="首次出场"
           value={character.first_appearance ?? "-"}
         />
+      </CardContent>
+    </Card>
+  );
+}
+
+function EmptyInspector({ title }: { title: string }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{title}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="rounded-md border p-3 text-muted-foreground">
+          尚未生成剧本结构。点击左侧「生成」后再查看这里。
+        </div>
       </CardContent>
     </Card>
   );

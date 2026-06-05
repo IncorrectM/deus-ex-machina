@@ -4,7 +4,7 @@ import {
   Download,
   Merge,
   RefreshCcw,
-  Settings,
+  ScrollText,
   WandSparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -13,7 +13,6 @@ import { Link, Outlet, useLocation } from "react-router";
 import { summarizeChapterScenes } from "~/lib/ai/summarize-chapter-scenes";
 import { generateScriptStructureWithRetry } from "~/lib/ai/generate-script-structure";
 import type { NovelChapter } from "~/lib/novel/chapter-splitter";
-import { sampleScript } from "~/lib/script-sample";
 import {
   clearScriptDocument,
   loadScriptDocument,
@@ -43,6 +42,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
 import { LoadingOverlay } from "~/components/loading-overlay";
@@ -56,7 +56,7 @@ export type WorkspaceOutletContext = {
   chapters: NovelChapter[];
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapterSceneSummaryStatuses: Record<number, ChapterSceneSummaryStatus>;
-  scriptDocument: ScriptDocument;
+  scriptDocument: ScriptDocument | null;
   splitChapter: (
     chapterIndex: number,
     parts: { title: string; content: string }[],
@@ -71,20 +71,10 @@ export type ChapterSceneSummaryStatus =
   | "done"
   | "error";
 
-const fallbackChapters: NovelChapter[] = sampleScript.script.metadata.source_chapters.map(
-  (chapter) => ({
-    index: chapter,
-    title: `第 ${chapter} 章`,
-    content: "尚未上传或粘贴小说正文。",
-  }),
-);
-
 export default function Workspace() {
   const [scriptDocument, setScriptDocument] =
-    useState<ScriptDocument>(sampleScript);
-  const { metadata, characters, scenes, adaptation_notes } =
-    scriptDocument.script;
-  const [chapters, setChapters] = useState<NovelChapter[]>(fallbackChapters);
+    useState<ScriptDocument | null>(null);
+  const [chapters, setChapters] = useState<NovelChapter[]>([]);
   const [chapterSceneSummaries, setChapterSceneSummaries] = useState<
     ChapterSceneSummaryList[]
   >([]);
@@ -110,8 +100,7 @@ export default function Workspace() {
     const storedScript = loadScriptDocument();
     const storedChapters = loadNovelChapters();
     const hasStoredChapters = storedChapters.length > 0;
-    const nextChapters =
-      hasStoredChapters ? storedChapters : fallbackChapters;
+    const nextChapters = hasStoredChapters ? storedChapters : [];
     const storedSummaries = loadChapterSceneSummaries();
 
     if (storedScript) {
@@ -249,7 +238,7 @@ export default function Workspace() {
     summaryRunIdRef.current += 1;
     summaryTaskStartedRef.current = false;
     setChapters(nextChapters);
-    setScriptDocument(sampleScript);
+    setScriptDocument(null);
     clearScriptDocument();
     setHasStoredNovelChapters(true);
     saveNovelChapters(nextChapters);
@@ -284,9 +273,9 @@ export default function Workspace() {
   }
 
   return (
-    <main className="grid min-h-dvh grid-cols-[240px_minmax(420px,1fr)_400px] bg-background">
-      <aside className="flex min-h-dvh flex-col border-r bg-sidebar p-4">
-        <div className="mb-4 flex items-center justify-between">
+    <main className="grid h-dvh max-h-dvh grid-cols-[240px_minmax(420px,1fr)_400px] overflow-hidden bg-background">
+      <aside className="flex min-h-0 flex-col border-r bg-sidebar p-4">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <h1 className="text-sm font-medium">章节导航</h1>
           <div className="flex items-center gap-1">
             <Tooltip>
@@ -307,16 +296,11 @@ export default function Workspace() {
                 {isSelectingChapters ? "取消选择" : "选择章节进行合并"}
               </TooltipContent>
             </Tooltip>
-            {/* <Button asChild variant="ghost" size="icon-sm" aria-label="生成设置">
-              <Link to="/workspace/settings">
-                <Settings className="size-4" />
-              </Link>
-            </Button> */}
           </div>
         </div>
 
         {isSelectingChapters ? (
-          <div className="mb-3 grid grid-cols-2 gap-2">
+          <div className="mb-3 grid shrink-0 grid-cols-2 gap-2">
             <Button
               disabled={selectedChapterIndexes.length < 2}
               onClick={() => setMergeDialogOpen(true)}
@@ -336,7 +320,7 @@ export default function Workspace() {
           </div>
         ) : null}
 
-        <nav className="flex-1 space-y-2">
+        <nav className="min-h-0 flex-1 space-y-2 overflow-auto">
           {chapters.map((chapter) => (
             <div
               key={chapter.index}
@@ -367,7 +351,7 @@ export default function Workspace() {
           ))}
         </nav>
 
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid shrink-0 grid-cols-2 gap-2 pt-3">
           <Button asChild variant="outline">
             <Link to="/upload">
               <RefreshCcw className="size-4" />
@@ -375,7 +359,7 @@ export default function Workspace() {
             </Link>
           </Button>
           <Button
-            disabled={scriptGenerationLoading}
+            disabled={scriptGenerationLoading || chapters.length === 0}
             onClick={handleGenerateScriptStructure}
             variant="outline"
           >
@@ -385,8 +369,8 @@ export default function Workspace() {
         </div>
       </aside>
 
-      <section className="border-r p-6">
-        <div className="mb-4 flex items-center justify-between">
+      <section className="flex min-h-0 flex-col overflow-hidden border-r p-6">
+        <div className="mb-4 flex shrink-0 items-center justify-between">
           <h2 className="text-sm font-medium">剧本结构</h2>
           <Button asChild variant="outline">
             <Link to="/workspace/export">
@@ -396,70 +380,22 @@ export default function Workspace() {
           </Button>
         </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>{metadata.title}</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <StructureCard
-              title="元信息"
-              detail={`${metadata.language} · v${metadata.version}`}
-              route="/workspace/metadata"
+        <Card className="min-h-0 flex-1 overflow-auto">
+          {scriptDocument ? (
+            <ScriptStructurePanel scriptDocument={scriptDocument} />
+          ) : (
+            <EmptyScriptStructure
+              canGenerate={chapters.length > 0}
+              onGenerate={handleGenerateScriptStructure}
             />
-            <StructureList title="角色" detail={`${characters.length} 个角色`}>
-              {characters.map((character) => (
-                <Button
-                  asChild
-                  key={character.id}
-                  variant="ghost"
-                  className="h-auto w-full justify-start px-3 py-2"
-                >
-                  <Link to={`/workspace/characters/${character.id}`}>
-                    <span className="grid text-left">
-                      <span>
-                        {character.id} · {character.name}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {character.role ?? "unknown"}
-                        {character.first_appearance
-                          ? ` · first_appearance: ${character.first_appearance}`
-                          : ""}
-                      </span>
-                    </span>
-                  </Link>
-                </Button>
-              ))}
-            </StructureList>
-            <StructureList title="场景" detail={`${scenes.length} 个场景`}>
-              {scenes.map((scene) => (
-                <Button
-                  asChild
-                  key={scene.id}
-                  variant="ghost"
-                  className="h-auto w-full justify-start px-3 py-2"
-                >
-                  <Link to={`/workspace/scenes/${scene.id}`}>
-                    <span className="grid text-left">
-                      <span>
-                        {scene.id} · {scene.title ?? "未命名场景"}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {scene.heading.interior_exterior ?? "UNKNOWN"} ·{" "}
-                        {scene.heading.location} · {scene.heading.time}
-                      </span>
-                    </span>
-                  </Link>
-                </Button>
-              ))}
-            </StructureList>
-          </CardContent>
+          )}
         </Card>
       </section>
 
-      <section className="bg-muted/20 p-6">
+      <section className="min-h-0 overflow-auto bg-muted/20 p-6">
         <h2 className="mb-4 text-sm font-medium">工作台</h2>
         {isWorkspaceIndex ? (
-          <WorkspaceOverview chapters={chapters} />
+          <WorkspaceOverview chapters={chapters} scriptDocument={scriptDocument} />
         ) : (
           <Outlet
             context={
@@ -550,8 +486,15 @@ function setChapterSummaryStatus(
   }));
 }
 
-function WorkspaceOverview({ chapters }: { chapters: NovelChapter[] }) {
-  const { metadata, adaptation_notes } = sampleScript.script;
+function WorkspaceOverview({
+  chapters,
+  scriptDocument,
+}: {
+  chapters: NovelChapter[];
+  scriptDocument: ScriptDocument | null;
+}) {
+  const metadata = scriptDocument?.script.metadata;
+  const adaptationNotes = scriptDocument?.script.adaptation_notes ?? [];
 
   return (
     <Card>
@@ -559,20 +502,212 @@ function WorkspaceOverview({ chapters }: { chapters: NovelChapter[] }) {
         <CardTitle>剧本概览</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Field label="title" value={metadata.title} />
-        <Field label="source_title" value={metadata.source_title ?? "-"} />
+        <Field label="章节数量" value={String(chapters.length)} />
         <Field
-          label="source_chapters"
+          label="原小说章节"
           value={chapters.map((chapter) => chapter.index).join(", ")}
         />
-        <Field label="chapter_count" value={String(chapters.length)} />
-        <Field label="logline" value={metadata.logline ?? "-"} />
-        <Field
-          label="adaptation_notes"
-          value={(adaptation_notes ?? []).join(" / ") || "-"}
-        />
+        {metadata ? (
+          <>
+            <Field label="剧本标题" value={metadata.title} />
+            <Field label="原小说标题" value={metadata.source_title ?? "-"} />
+            <Field label="概要" value={metadata.logline ?? "-"} />
+            <Field
+              label="改编说明"
+              value={adaptationNotes.join(" / ") || "-"}
+            />
+          </>
+        ) : (
+          <div className="rounded-md border p-3 text-muted-foreground">
+            尚未生成剧本结构。点击左侧「生成」后，这里会显示初始剧本概览。
+          </div>
+        )}
       </CardContent>
     </Card>
+  );
+}
+
+function ScriptStructurePanel({
+  scriptDocument,
+}: {
+  scriptDocument: ScriptDocument;
+}) {
+  const { characters, metadata, scenes } = scriptDocument.script;
+
+  return (
+    <>
+      <CardHeader>
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle>{metadata.title}</CardTitle>
+          <Dialog>
+            <DialogTrigger asChild>
+              <Button variant="outline">
+                <ScrollText className="size-4" />
+                查看整个剧本
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-5xl">
+              <DialogHeader>
+                <DialogTitle>{metadata.title}</DialogTitle>
+              </DialogHeader>
+              <div className="max-h-[calc(100dvh-9rem)] overflow-auto rounded-md border bg-background px-8 py-6">
+                <FullScript scriptDocument={scriptDocument} />
+              </div>
+            </DialogContent>
+          </Dialog>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <StructureCard
+          title="元信息"
+          detail={`${metadata.language} · v${metadata.version}`}
+          route="/workspace/metadata"
+        />
+        <StructureList title="角色" detail={`${characters.length} 个角色`}>
+          {characters.map((character) => (
+            <Button
+              asChild
+              key={character.id}
+              variant="ghost"
+              className="h-auto w-full justify-start px-3 py-2"
+            >
+              <Link to={`/workspace/characters/${character.id}`}>
+                <span className="grid text-left">
+                  <span>
+                    {character.id} · {character.name}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {character.role ?? "unknown"}
+                    {character.first_appearance
+                      ? ` · first_appearance: ${character.first_appearance}`
+                      : ""}
+                  </span>
+                </span>
+              </Link>
+            </Button>
+          ))}
+        </StructureList>
+        <StructureList title="场景" detail={`${scenes.length} 个场景`}>
+          {scenes.map((scene) => (
+            <Button
+              asChild
+              key={scene.id}
+              variant="ghost"
+              className="h-auto w-full justify-start px-3 py-2"
+            >
+              <Link to={`/workspace/scenes/${scene.id}`}>
+                <span className="grid text-left">
+                  <span>
+                    {scene.id} · {scene.title ?? "未命名场景"}
+                  </span>
+                  <span className="text-muted-foreground">
+                    {scene.heading.interior_exterior ?? "UNKNOWN"} ·{" "}
+                    {scene.heading.location} · {scene.heading.time}
+                  </span>
+                </span>
+              </Link>
+            </Button>
+          ))}
+        </StructureList>
+      </CardContent>
+    </>
+  );
+}
+
+function FullScript({ scriptDocument }: { scriptDocument: ScriptDocument }) {
+  const { metadata, scenes } = scriptDocument.script;
+
+  return (
+    <article className="mx-auto max-w-3xl font-mono text-sm leading-7">
+      <section className="mb-12 flex min-h-96 flex-col items-center justify-center text-center">
+        <h1 className="text-lg font-semibold uppercase tracking-normal">
+          {metadata.title}
+        </h1>
+        {metadata.source_title ? (
+          <p className="mt-6 text-muted-foreground">
+            改编自《{metadata.source_title}》
+          </p>
+        ) : null}
+      </section>
+
+      <div className="space-y-10">
+        {scenes.map((scene) => (
+          <section key={scene.id} className="space-y-5">
+            <h2 className="font-semibold uppercase tracking-normal">
+              {scene.heading.interior_exterior ?? "UNKNOWN"}.{" "}
+              {scene.heading.location} - {scene.heading.time}
+            </h2>
+            {scene.title ? (
+              <p className="text-muted-foreground">{scene.title}</p>
+            ) : null}
+            <ScriptTimeline items={scene.timeline} />
+            {scene.transition && scene.transition !== "NONE" ? (
+              <p className="text-right font-semibold uppercase tracking-normal">
+                {scene.transition}.
+              </p>
+            ) : null}
+          </section>
+        ))}
+      </div>
+    </article>
+  );
+}
+
+function ScriptTimeline({
+  items,
+}: {
+  items: ScriptDocument["script"]["scenes"][number]["timeline"];
+}) {
+  return (
+    <div className="space-y-5">
+      {items.map((item, index) =>
+        item.type === "action" ? (
+          <p key={`${item.type}-${index}`} className="whitespace-pre-wrap">
+            {item.text}
+          </p>
+        ) : (
+          <div
+            key={`${item.type}-${index}`}
+            className="mx-auto max-w-md text-center"
+          >
+            <div className="font-semibold uppercase tracking-normal">
+              {item.character}
+            </div>
+            {item.parenthetical ? (
+              <div className="text-muted-foreground">({item.parenthetical})</div>
+            ) : null}
+            <div className="whitespace-pre-wrap text-left">{item.line}</div>
+          </div>
+        ),
+      )}
+    </div>
+  );
+}
+
+function EmptyScriptStructure({
+  canGenerate,
+  onGenerate,
+}: {
+  canGenerate: boolean;
+  onGenerate: () => void;
+}) {
+  return (
+    <>
+      <CardHeader>
+        <CardTitle>尚未生成剧本结构</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="rounded-md border p-4 text-muted-foreground">
+          {canGenerate
+            ? "点击「生成」后，会根据当前章节正文和场景速览生成元信息、角色列表和场景列表。"
+            : "请先上传或粘贴小说文本，完成章节拆分后再生成剧本结构。"}
+        </div>
+        <Button disabled={!canGenerate} onClick={onGenerate} variant="outline">
+          <WandSparkles className="size-4" />
+          生成剧本结构
+        </Button>
+      </CardContent>
+    </>
   );
 }
 
@@ -595,13 +730,13 @@ function StructureList({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-md border bg-background">
-      <div className="border-b px-4 py-3">
-        <div className="font-medium">{title}</div>
-        <div className="text-muted-foreground">{detail}</div>
-      </div>
+    <details className="rounded-md border bg-background">
+      <summary className="cursor-pointer border-b px-4 py-3 marker:text-muted-foreground">
+        <span className="font-medium">{title}</span>
+        <span className="ml-2 text-muted-foreground">{detail}</span>
+      </summary>
       <div className="space-y-1 p-1">{children}</div>
-    </div>
+    </details>
   );
 }
 

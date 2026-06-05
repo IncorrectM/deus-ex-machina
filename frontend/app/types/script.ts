@@ -104,6 +104,27 @@ export const SceneDialogueSchema = z
   .strict()
   .describe("A single dialogue line.");
 
+export const SceneTimelineActionSchema = z
+  .object({
+    type: z.literal("action"),
+    text: z.string().min(1).describe("Visible or audible action text."),
+  })
+  .strict()
+  .describe("An action beat in scene timeline.");
+
+export const SceneTimelineDialogueSchema = SceneDialogueSchema.extend({
+  type: z.literal("dialogue"),
+})
+  .strict()
+  .describe("A dialogue line in scene timeline.");
+
+export const SceneTimelineItemSchema = z
+  .discriminatedUnion("type", [
+    SceneTimelineActionSchema,
+    SceneTimelineDialogueSchema,
+  ])
+  .describe("A scene timeline item preserving action/dialogue order.");
+
 export const ScriptSceneSchema = z
   .object({
     id: z
@@ -128,6 +149,10 @@ export const ScriptSceneSchema = z
       .array(SceneDialogueSchema)
       .optional()
       .describe("Dialogue lines in the scene."),
+    timeline: z
+      .array(SceneTimelineItemSchema)
+      .min(1)
+      .describe("Ordered timeline preserving action and dialogue sequence."),
     transition: SceneTransitionSchema.optional().describe(
       "Transition to the next scene.",
     ),
@@ -200,6 +225,9 @@ export type CharacterRole = z.infer<typeof CharacterRoleSchema>;
 export type SceneTransition = z.infer<typeof SceneTransitionSchema>;
 export type SceneHeading = z.infer<typeof SceneHeadingSchema>;
 export type SceneDialogue = z.infer<typeof SceneDialogueSchema>;
+export type SceneTimelineAction = z.infer<typeof SceneTimelineActionSchema>;
+export type SceneTimelineDialogue = z.infer<typeof SceneTimelineDialogueSchema>;
+export type SceneTimelineItem = z.infer<typeof SceneTimelineItemSchema>;
 export type ScriptScene = z.infer<typeof ScriptSceneSchema>;
 export type ChapterSceneSummary = z.infer<typeof ChapterSceneSummarySchema>;
 export type ChapterSceneSummaryList = z.infer<

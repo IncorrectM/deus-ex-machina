@@ -1,4 +1,4 @@
-import type { ScriptDocument } from "~/types/script";
+import { ScriptDocumentSchema, type ScriptDocument } from "~/types/script";
 
 const SCRIPT_STORAGE_KEY = "deus-ex-machina:script-document";
 
@@ -25,7 +25,14 @@ export function loadScriptDocument() {
   }
 
   try {
-    return JSON.parse(storedScript) as ScriptDocument;
+    const result = ScriptDocumentSchema.safeParse(JSON.parse(storedScript));
+
+    if (!result.success) {
+      clearScriptDocument();
+      return null;
+    }
+
+    return result.data;
   } catch {
     return null;
   }
