@@ -37,6 +37,7 @@ export function buildChapterScriptPatchPrompt({
 7. 不要编造原文没有依据的重大剧情。
 8. facts 只写明确事实，inferences 只写合理推断，uncertainties 写无法确定的信息。
 9. timeline 必须按场景中真实发生顺序混排 action 和 dialogue。
+10. chapterScriptPatch.scenes[].summary 必须概括该场景本身，不要复用整章概要。
 
 JSON Schema:
 ${JSON.stringify(jsonSchema, null, 2)}

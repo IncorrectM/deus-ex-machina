@@ -396,6 +396,11 @@ export const ChapterScriptPatchSchema = z
           .object({
             localId: z.string().min(1),
             title: z.string().min(1),
+            summary: z
+              .string()
+              .min(1)
+              .optional()
+              .describe("Brief summary of this local scene."),
             location: z.string().optional(),
             time: z.string().optional(),
             charactersPresent: z.array(z.string().min(1)).default([]),

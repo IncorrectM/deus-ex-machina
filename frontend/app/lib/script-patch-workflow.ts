@@ -78,7 +78,7 @@ export function mergeChapterScriptPatchesToDocument({
           location: headingLocation,
           time: localScene.time ?? "未明确时间",
         },
-        summary: bundle.chapterSummary.summary,
+        summary: buildSceneSummary(localScene),
         characters_present: unique(charactersPresent),
         action: localScene.action,
         dialogue,
@@ -199,6 +199,26 @@ function buildLogline(bundles: ChapterScriptGenerationBundle[]) {
     .slice(0, 3)
     .map((bundle) => bundle.chapterSummary.summary)
     .join(" ");
+}
+
+function buildSceneSummary(scene: ChapterScriptPatch["scenes"][number]) {
+  if (scene.summary) {
+    return scene.summary;
+  }
+
+  const firstTimelineAction = scene.timeline.find(
+    (item) => item.type === "action",
+  );
+  const sourceText =
+    firstTimelineAction?.type === "action"
+      ? firstTimelineAction.text
+      : scene.action[0] ?? scene.title;
+
+  return truncateText(sourceText, 120);
+}
+
+function truncateText(value: string, maxLength: number) {
+  return value.length > maxLength ? `${value.slice(0, maxLength)}...` : value;
 }
 
 function formatCharacterId(value: number) {
