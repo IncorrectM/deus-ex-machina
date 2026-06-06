@@ -38,6 +38,17 @@ export function buildChapterScriptPatchPrompt({
 8. facts 只写明确事实，inferences 只写合理推断，uncertainties 写无法确定的信息。
 9. timeline 必须按场景中真实发生顺序混排 action 和 dialogue。
 10. chapterScriptPatch.scenes[].summary 必须概括该场景本身，不要复用整章概要。
+11. localCharacters[].role 只能使用以下角色类型：
+    - protagonist: 当前故事或当前章节的主要推动者、主角。
+    - antagonist: 与主角目标形成主要阻力或对立的人物。
+    - supporting: 有明确功能和持续影响的重要配角。
+    - minor: 短暂出现、功能有限的小角色。
+    - unknown: 原文依据不足，无法判断。
+12. scenes[].interiorExterior 只能使用以下场景类型：
+    - INT: 室内场景，例如房间、车厢、洞穴、店铺内部。
+    - EXT: 室外场景，例如街道、山林、庭院、战场、天空下的开放空间。
+    - INT/EXT: 同一场景同时跨越室内和室外，或内外空间连续交替。
+    - UNKNOWN: 原文没有足够依据判断。
 
 JSON Schema:
 ${JSON.stringify(jsonSchema, null, 2)}

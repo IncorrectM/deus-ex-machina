@@ -373,6 +373,9 @@ export const ChapterScriptPatchSchema = z
           .object({
             localId: z.string().min(1),
             name: z.string().min(1),
+            role: CharacterRoleSchema.optional().describe(
+              "Narrative role of the character in this chapter.",
+            ),
             aliases: z.array(z.string().min(1)).optional(),
             description: z.string().optional(),
           })
@@ -401,6 +404,9 @@ export const ChapterScriptPatchSchema = z
               .min(1)
               .optional()
               .describe("Brief summary of this local scene."),
+            interiorExterior: InteriorExteriorSchema.optional().describe(
+              "Whether the scene is interior or exterior.",
+            ),
             location: z.string().optional(),
             time: z.string().optional(),
             charactersPresent: z.array(z.string().min(1)).default([]),

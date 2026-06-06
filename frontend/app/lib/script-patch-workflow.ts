@@ -37,10 +37,12 @@ export function mergeChapterScriptPatchesToDocument({
           id: formatCharacterId(nextCharacterNumber),
           name: localCharacter.name,
           description: localCharacter.description,
-          role: "unknown",
+          role: localCharacter.role ?? "unknown",
         };
         nextCharacterNumber += 1;
         characterByName.set(normalizedName, character);
+      } else if (character.role === "unknown" && localCharacter.role) {
+        character.role = localCharacter.role;
       }
 
       characterMap[getLocalKey(patch, localCharacter.localId)] = character.id;
@@ -74,7 +76,7 @@ export function mergeChapterScriptPatchesToDocument({
         title: localScene.title,
         source_chapters: [patch.chapterIndex],
         heading: {
-          interior_exterior: "UNKNOWN",
+          interior_exterior: localScene.interiorExterior ?? "UNKNOWN",
           location: headingLocation,
           time: localScene.time ?? "未明确时间",
         },
