@@ -708,7 +708,7 @@ export default function Workspace() {
       </Dialog>
       {(scriptGenerationLoading || scriptGenerationError) ? (
         <LoadingOverlay
-          description="正在逐章生成结构化剧本 Patch，并合并为完整剧本结构"
+          description="正在根据所选章节生成角色、场景和剧本文本"
           error={scriptGenerationError}
           items={scriptGenerationItems}
           onCancel={
