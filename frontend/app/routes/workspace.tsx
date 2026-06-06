@@ -24,7 +24,10 @@ import {
   saveScriptDocument,
   saveScriptMergeIndex,
 } from "~/lib/script-workflow";
-import { formatCharacterRole } from "~/lib/script-display";
+import {
+  formatChapterRanges,
+  formatCharacterRole,
+} from "~/lib/script-display";
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
@@ -40,6 +43,7 @@ import type {
   ChapterSceneSummaryList,
   ChapterScriptGenerationBundle,
   ScriptDocument,
+  ScriptMetadata,
 } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
@@ -81,6 +85,9 @@ export type WorkspaceOutletContext = {
   updateChapterContent: (chapterIndex: number, content: string) => void;
   deleteChapter: (chapterIndex: number) => void;
   generateChapterSceneSummary: (chapterIndex: number) => Promise<void>;
+  updateScriptMetadata: (
+    metadataPatch: Partial<Omit<ScriptMetadata, "source_chapters">>,
+  ) => void;
 };
 
 export type ChapterSceneSummaryStatus =
@@ -235,6 +242,30 @@ export default function Workspace() {
 
   function handleDeleteChapter(chapterIndex: number) {
     resetChapters(deleteNovelChapter(chapters, chapterIndex));
+  }
+
+  function handleUpdateScriptMetadata(
+    metadataPatch: Partial<Omit<ScriptMetadata, "source_chapters">>,
+  ) {
+    setScriptDocument((currentDocument) => {
+      if (!currentDocument) {
+        return currentDocument;
+      }
+
+      const nextDocument = {
+        ...currentDocument,
+        script: {
+          ...currentDocument.script,
+          metadata: {
+            ...currentDocument.script.metadata,
+            ...metadataPatch,
+          },
+        },
+      };
+
+      void saveScriptDocument(nextDocument);
+      return nextDocument;
+    });
   }
 
   function resetChapters(nextChapters: NovelChapter[]) {
@@ -508,6 +539,7 @@ export default function Workspace() {
                 renameChapter: handleRenameChapter,
                 splitChapter: handleSplitChapter,
                 updateChapterContent: handleUpdateChapterContent,
+                updateScriptMetadata: handleUpdateScriptMetadata,
               } satisfies WorkspaceOutletContext
             }
           />
@@ -798,6 +830,8 @@ function WorkspaceOverview({
 }) {
   const metadata = scriptDocument?.script.metadata;
   const adaptationNotes = scriptDocument?.script.adaptation_notes ?? [];
+  const displayedChapterIndexes =
+    metadata?.source_chapters ?? chapters.map((chapter) => chapter.index);
 
   return (
     <Card>
@@ -805,20 +839,17 @@ function WorkspaceOverview({
         <CardTitle>剧本概览</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Field label="章节数量" value={String(chapters.length)} />
-        <Field
-          label="原小说章节"
-          value={chapters.map((chapter) => chapter.index).join(", ")}
-        />
+        <Field label="章节数量" value={String(displayedChapterIndexes.length)} />
+        <ChapterRangeField chapterIndexes={displayedChapterIndexes} />
         {metadata ? (
           <>
             <Field label="剧本标题" value={metadata.title} />
-            <Field label="原小说标题" value={metadata.source_title ?? "-"} />
+            {/* <Field label="原小说标题" value={metadata.source_title ?? "-"} /> */}
             <Field label="概要" value={metadata.logline ?? "-"} />
-            <Field
+            {/* <Field
               label="改编说明"
               value={adaptationNotes.join(" / ") || "-"}
-            />
+            /> */}
           </>
         ) : (
           <div className="rounded-md border p-3 text-muted-foreground">
@@ -1019,6 +1050,53 @@ function Field({ label, value }: { label: string; value: string }) {
     <div className="rounded-md border p-3">
       <div className="text-muted-foreground">{label}</div>
       <div className="mt-1">{value}</div>
+    </div>
+  );
+}
+
+function ChapterRangeField({
+  chapterIndexes,
+}: {
+  chapterIndexes: number[];
+}) {
+  return (
+    <div className="rounded-md border p-3">
+      <div className="text-muted-foreground">原小说章节</div>
+      <div className="mt-2 flex items-center justify-between gap-3">
+        <div className="min-w-0 truncate">
+          {formatChapterRanges(chapterIndexes)}
+        </div>
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button size="sm" variant="outline">
+              查看
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>原小说章节</DialogTitle>
+            </DialogHeader>
+            <div className="max-h-[calc(100dvh-9rem)] overflow-auto rounded-md border p-2">
+              {chapterIndexes.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {chapterIndexes.map((chapterIndex) => (
+                    <div
+                      className="rounded-md bg-muted px-3 py-2 text-center"
+                      key={chapterIndex}
+                    >
+                      第 {chapterIndex} 章
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="px-3 py-6 text-center text-muted-foreground">
+                  暂无章节
+                </div>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
   );
 }

@@ -49,6 +49,7 @@ export function buildChapterScriptPatchPrompt({
     - EXT: 室外场景，例如街道、山林、庭院、战场、天空下的开放空间。
     - INT/EXT: 同一场景同时跨越室内和室外，或内外空间连续交替。
     - UNKNOWN: 原文没有足够依据判断。
+13. chapterSummary.genres 必须输出当前章节能体现的类型标签，例如：剧情、悬疑、动作、爱情、奇幻、科幻、历史、犯罪、喜剧、惊悚。不要超过 3 个。
 
 JSON Schema:
 ${JSON.stringify(jsonSchema, null, 2)}

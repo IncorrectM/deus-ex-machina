@@ -213,6 +213,10 @@ export const ChapterSummarySchema = z
     facts: z.array(z.string().min(1)).default([]),
     inferences: z.array(z.string().min(1)).default([]),
     uncertainties: z.array(z.string().min(1)).default([]),
+    genres: z
+      .array(z.string().min(1))
+      .default([])
+      .describe("Genre tags inferred from this chapter."),
     keyEvents: z.array(z.string().min(1)).default([]),
     characters: z
       .array(

@@ -101,6 +101,7 @@ export function mergeChapterScriptPatchesToDocument({
         source_chapters: chapters.map((chapter) => chapter.index),
         language: "zh-CN",
         version: "0.1",
+        genre: buildGenreTags(bundles),
         logline: buildLogline(bundles),
       },
       characters: [...characterByName.values()],
@@ -201,6 +202,29 @@ function buildLogline(bundles: ChapterScriptGenerationBundle[]) {
     .slice(0, 3)
     .map((bundle) => bundle.chapterSummary.summary)
     .join(" ");
+}
+
+function buildGenreTags(bundles: ChapterScriptGenerationBundle[]) {
+  const genreCount = new Map<string, number>();
+
+  for (const bundle of bundles) {
+    for (const genre of bundle.chapterSummary.genres) {
+      const normalizedGenre = genre.trim();
+
+      if (!normalizedGenre) {
+        continue;
+      }
+
+      genreCount.set(normalizedGenre, (genreCount.get(normalizedGenre) ?? 0) + 1);
+    }
+  }
+
+  const genres = [...genreCount.entries()]
+    .sort((first, second) => second[1] - first[1])
+    .map(([genre]) => genre)
+    .slice(0, 5);
+
+  return genres.length > 0 ? genres : undefined;
 }
 
 function buildSceneSummary(scene: ChapterScriptPatch["scenes"][number]) {
