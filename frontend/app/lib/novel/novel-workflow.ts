@@ -1,4 +1,7 @@
-import type { NovelChapter } from "~/lib/novel/chapter-splitter";
+import {
+  formatNovelChapterTitle,
+  type NovelChapter,
+} from "~/lib/novel/chapter-splitter";
 import {
   getStoredDocument,
   setStoredDocument,
@@ -111,12 +114,20 @@ export function mergeNovelChapters(
   const selectedChapters = chapters.filter((chapter) =>
     selectedIndexes.has(chapter.index),
   );
+  const firstSelectedChapter = selectedChapters[0];
+  const lastSelectedChapter = selectedChapters[selectedChapters.length - 1];
   const mergedChapter: NovelChapter = {
     index: 0,
     title,
     content: selectedChapters
-      .map((chapter) => `${chapter.title}\n\n${chapter.content}`)
+      .map(
+        (chapter) => `${formatNovelChapterTitle(chapter)}\n\n${chapter.content}`,
+      )
       .join("\n\n"),
+    sourceStartOffset: firstSelectedChapter?.sourceStartOffset ?? 0,
+    sourceEndOffset: lastSelectedChapter?.sourceEndOffset ?? 0,
+    contentStartOffset: firstSelectedChapter?.contentStartOffset ?? 0,
+    contentEndOffset: lastSelectedChapter?.contentEndOffset ?? 0,
   };
 
   const mergedChapters = [
@@ -148,18 +159,30 @@ export function splitNovelChapter(
   const targetIndex = chapters.findIndex(
     (chapter) => chapter.index === chapterIndex,
   );
+  const targetChapter = chapters[targetIndex];
 
   if (targetIndex < 0) {
     return chapters;
   }
 
+  let nextContentStartOffset = targetChapter.contentStartOffset;
   const nextChapters = [
     ...chapters.slice(0, targetIndex),
-    ...parts.map((part) => ({
-      index: 0,
-      title: part.title,
-      content: part.content,
-    })),
+    ...parts.map((part) => {
+      const contentStartOffset = nextContentStartOffset;
+      const contentEndOffset = contentStartOffset + part.content.length;
+      nextContentStartOffset = contentEndOffset;
+
+      return {
+        index: 0,
+        title: part.title,
+        content: part.content,
+        sourceStartOffset: contentStartOffset,
+        sourceEndOffset: contentEndOffset,
+        contentStartOffset,
+        contentEndOffset,
+      };
+    }),
     ...chapters.slice(targetIndex + 1),
   ];
 
@@ -177,4 +200,26 @@ export function renameNovelChapter(
   return chapters.map((chapter) =>
     chapter.index === chapterIndex ? { ...chapter, title } : chapter,
   );
+}
+
+export function updateNovelChapterContent(
+  chapters: NovelChapter[],
+  chapterIndex: number,
+  content: string,
+) {
+  return chapters.map((chapter) =>
+    chapter.index === chapterIndex ? { ...chapter, content } : chapter,
+  );
+}
+
+export function deleteNovelChapter(
+  chapters: NovelChapter[],
+  chapterIndex: number,
+) {
+  return chapters
+    .filter((chapter) => chapter.index !== chapterIndex)
+    .map((chapter, index) => ({
+      ...chapter,
+      index: index + 1,
+    }));
 }

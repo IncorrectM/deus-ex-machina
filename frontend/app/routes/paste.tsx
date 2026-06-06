@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 
 import { Button } from "~/components/ui/button";
+import { LoadingOverlay } from "~/components/loading-overlay";
 import {
   Dialog,
   DialogContent,
@@ -17,6 +18,10 @@ import {
   saveNovelChapters,
 } from "~/lib/novel/novel-workflow";
 import { clearScriptDocument } from "~/lib/script-workflow";
+import {
+  waitForLoadingOverlayPaint,
+  waitForMinimumLoadingTime,
+} from "~/lib/ui/loading-timing";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "粘贴文本 | Deus Ex Machina" }];
@@ -31,15 +36,19 @@ export default function PasteDialog() {
   async function handleConfirm() {
     setError(null);
     setIsSaving(true);
+    const loadingStartedAt = performance.now();
 
     try {
+      await waitForLoadingOverlayPaint();
       const chapters = splitNovelChapters(novelText);
 
       await saveNovelChapters(chapters);
       await saveChapterSceneSummaries([]);
       await clearScriptDocument();
+      await waitForMinimumLoadingTime(loadingStartedAt);
       navigate("/workspace");
     } catch (error) {
+      await waitForMinimumLoadingTime(loadingStartedAt);
       setError(error instanceof Error ? error.message : "章节拆分失败");
       setIsSaving(false);
     }
@@ -72,6 +81,12 @@ export default function PasteDialog() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {isSaving ? (
+        <LoadingOverlay
+          description="正在逐行扫描文本并识别章节标题"
+          title="正在拆分章节"
+        />
+      ) : null}
     </main>
   );
 }

@@ -6,11 +6,14 @@ import {
   LoaderCircle,
   Pencil,
   Scissors,
+  Trash2,
+  WandSparkles,
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, useOutletContext } from "react-router";
+import { Link, useNavigate, useOutletContext } from "react-router";
 
+import { formatNovelChapterTitle } from "~/lib/novel/chapter-splitter";
 import type {
   ChapterSceneSummaryStatus,
   WorkspaceOutletContext,
@@ -28,12 +31,16 @@ import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 
 export default function ChapterInspector({ params }: Route.ComponentProps) {
+  const navigate = useNavigate();
   const {
     chapterSceneSummaries,
     chapterSceneSummaryStatuses,
     chapters,
+    deleteChapter,
+    generateChapterSceneSummary,
     renameChapter,
     splitChapter,
+    updateChapterContent,
   } = useOutletContext<WorkspaceOutletContext>();
   const chapterId = Number(params.chapterId);
   const chapter = chapters.find((item) => item.index === chapterId);
@@ -47,6 +54,12 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
     (item) => item.chapter_index === chapterId,
   );
   const sceneSummaryStatus = chapterSceneSummaryStatuses[chapterId] ?? "idle";
+  const displayTitle = chapter
+    ? formatNovelChapterTitle(chapter)
+    : `第 ${params.chapterId} 章`;
+  const [contentDialogOpen, setContentDialogOpen] = useState(false);
+  const [contentDraft, setContentDraft] = useState("");
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [renameDialogOpen, setRenameDialogOpen] = useState(false);
   const [renameTitle, setRenameTitle] = useState("");
   const [splitDialogOpen, setSplitDialogOpen] = useState(false);
@@ -57,10 +70,11 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
 
   useEffect(() => {
     setRenameTitle(chapter?.title ?? "");
-    setFirstTitle(chapter?.title ? `${chapter.title} 上` : "");
-    setSecondTitle(chapter?.title ? `${chapter.title} 下` : "");
+    setFirstTitle(chapter?.title ? `${chapter.title} 上` : "上");
+    setSecondTitle(chapter?.title ? `${chapter.title} 下` : "下");
     setFirstContent(chapter?.content ?? "");
     setSecondContent("");
+    setContentDraft(chapter?.content ?? "");
   }, [chapter]);
 
   function handleRenameChapter() {
@@ -89,12 +103,33 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
     setSplitDialogOpen(false);
   }
 
+  function handleUpdateChapterContent() {
+    if (!chapter || contentDraft === chapter.content) {
+      return;
+    }
+
+    updateChapterContent(chapterId, contentDraft);
+    setContentDialogOpen(false);
+  }
+
+  function handleDeleteChapter() {
+    const fallbackRoute = nextChapter
+      ? `/workspace/chapters/${nextChapter.index - 1}`
+      : previousChapter
+        ? `/workspace/chapters/${previousChapter.index}`
+        : "/workspace";
+
+    deleteChapter(chapterId);
+    setDeleteDialogOpen(false);
+    navigate(fallbackRoute);
+  }
+
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-3">
-          <CardTitle>{chapter?.title ?? `第 ${params.chapterId} 章`}</CardTitle>
-          <div className="flex items-center gap-2">
+        <div className="flex flex-col items-start justify-between gap-3">
+          <CardTitle>{displayTitle}</CardTitle>
+          <div className="flex w-full flex-row flex-wrap justify-end gap-2">
             <Button
               disabled={!chapter}
               onClick={() => setRenameDialogOpen(true)}
@@ -105,19 +140,35 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
             </Button>
             <Button
               disabled={!chapter}
+              onClick={() => setContentDialogOpen(true)}
+              variant="outline"
+            >
+              <Pencil className="size-4" />
+              内容
+            </Button>
+            <Button
+              disabled={!chapter}
               onClick={() => setSplitDialogOpen(true)}
               variant="outline"
             >
               <Scissors className="size-4" />
               拆分
             </Button>
+            <Button
+              disabled={!chapter}
+              onClick={() => setDeleteDialogOpen(true)}
+              variant="destructive"
+            >
+              <Trash2 className="size-4" />
+            </Button>
           </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
-        <Field label="章节" value={`第 ${params.chapterId} 章`} />
+        <Field label="章节" value={displayTitle} />
         <TextField label="内容" value={chapter?.content ?? "-"} />
         <ScenePreviewList
+          onGenerate={() => generateChapterSceneSummary(chapterId)}
           scenes={sceneSummary?.scenes ?? []}
           status={sceneSummaryStatus}
         />
@@ -184,6 +235,36 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={contentDialogOpen} onOpenChange={setContentDialogOpen}>
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-3xl"
+          showCloseButton={false}
+        >
+          <DialogHeader>
+            <DialogTitle>修改章节内容</DialogTitle>
+          </DialogHeader>
+          <Textarea
+            className="h-[min(60dvh,32rem)] min-h-80 resize-none"
+            onChange={(event) => setContentDraft(event.target.value)}
+            placeholder="章节内容"
+            value={contentDraft}
+          />
+          <DialogFooter>
+            <Button
+              disabled={!chapter || contentDraft === chapter.content}
+              onClick={handleUpdateChapterContent}
+            >
+              确定
+            </Button>
+            <Button
+              onClick={() => setContentDialogOpen(false)}
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={splitDialogOpen} onOpenChange={setSplitDialogOpen}>
         <DialogContent
           className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-3xl"
@@ -241,27 +322,63 @@ export default function ChapterInspector({ params }: Route.ComponentProps) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <DialogContent showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>删除章节</DialogTitle>
+          </DialogHeader>
+          <div className="text-muted-foreground">
+            确定删除“{displayTitle}”？删除后章节会重新编号，已有场景速览和剧本结构会清空。
+          </div>
+          <DialogFooter>
+            <Button onClick={handleDeleteChapter} variant="destructive">
+              删除
+            </Button>
+            <Button
+              onClick={() => setDeleteDialogOpen(false)}
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
 
 function ScenePreviewList({
+  onGenerate,
   scenes,
   status,
 }: {
+  onGenerate: () => void;
   scenes: NonNullable<
     WorkspaceOutletContext["chapterSceneSummaries"][number]
   >["scenes"];
   status: ChapterSceneSummaryStatus;
 }) {
+  const isLoading = status === "loading";
+  const hasScenes = scenes.length > 0;
+
   return (
     <div className="rounded-md border p-3">
       <div className="flex items-center justify-between gap-3">
         <div className="text-muted-foreground">场景速览</div>
-        <ScenePreviewStatus status={status} />
+        <div className="flex items-center gap-2">
+          <ScenePreviewStatus status={status} />
+          <Button disabled={isLoading} onClick={onGenerate} variant="outline">
+            {isLoading ? (
+              <LoaderCircle className="size-4 animate-spin" />
+            ) : (
+              <WandSparkles className="size-4" />
+            )}
+            {hasScenes ? "重新生成" : status === "error" ? "重试" : "生成"}
+          </Button>
+        </div>
       </div>
       <div className="mt-2 space-y-2">
-        {scenes.length > 0 ? (
+        {hasScenes ? (
           scenes.map((scene, index) => (
             <details
               key={`${scene.title}-${index}`}
@@ -287,10 +404,10 @@ function ScenePreviewList({
         ) : (
           <div className="text-muted-foreground">
             {status === "error"
-              ? "场景速览生成失败"
-              : status === "loading" || status === "pending"
-                ? "场景速览正在后台生成"
-                : "暂无场景速览"}
+              ? "场景速览生成失败，可重试"
+              : status === "loading"
+                ? "场景速览正在生成"
+                : "暂无场景速览，点击生成按钮创建"}
           </div>
         )}
       </div>
@@ -328,10 +445,6 @@ function ScenePreviewStatus({
         生成中
       </span>
     );
-  }
-
-  if (status === "pending") {
-    return <span className="text-muted-foreground">等待中</span>;
   }
 
   return null;

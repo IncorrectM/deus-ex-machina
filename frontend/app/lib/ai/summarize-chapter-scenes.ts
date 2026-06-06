@@ -3,7 +3,10 @@ import {
   buildSceneSummaryPrompt,
   parseSceneSummaryResponse,
 } from "~/lib/ai/prompts/build-scene-summary-prompt";
-import type { NovelChapter } from "~/lib/novel/chapter-splitter";
+import {
+  formatNovelChapterTitle,
+  type NovelChapter,
+} from "~/lib/novel/chapter-splitter";
 import type { ChapterSceneSummaryList } from "~/types/script";
 
 export async function getSceneSummaryWithRetry(
@@ -75,7 +78,7 @@ export async function summarizeChapterScenes(
       try {
         const summary = await getSceneSummaryWithRetry(
           chapter.index,
-          chapter.title,
+          formatNovelChapterTitle(chapter),
           chapter.content,
           retryCount,
         );

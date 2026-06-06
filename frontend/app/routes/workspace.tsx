@@ -10,9 +10,12 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
-import { summarizeChapterScenes } from "~/lib/ai/summarize-chapter-scenes";
+import { getSceneSummaryWithRetry } from "~/lib/ai/summarize-chapter-scenes";
 import { generateScriptStructureWithRetry } from "~/lib/ai/generate-script-structure";
-import type { NovelChapter } from "~/lib/novel/chapter-splitter";
+import {
+  formatNovelChapterTitle,
+  type NovelChapter,
+} from "~/lib/novel/chapter-splitter";
 import {
   clearScriptDocument,
   loadScriptDocument,
@@ -21,11 +24,13 @@ import {
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
+  deleteNovelChapter,
   mergeNovelChapters,
   renameNovelChapter,
   saveChapterSceneSummaries,
   saveNovelChapters,
   splitNovelChapter,
+  updateNovelChapterContent,
 } from "~/lib/novel/novel-workflow";
 import type { ChapterSceneSummaryList, ScriptDocument } from "~/types/script";
 import { Button } from "~/components/ui/button";
@@ -62,11 +67,13 @@ export type WorkspaceOutletContext = {
     parts: { title: string; content: string }[],
   ) => void;
   renameChapter: (chapterIndex: number, title: string) => void;
+  updateChapterContent: (chapterIndex: number, content: string) => void;
+  deleteChapter: (chapterIndex: number) => void;
+  generateChapterSceneSummary: (chapterIndex: number) => Promise<void>;
 };
 
 export type ChapterSceneSummaryStatus =
   | "idle"
-  | "pending"
   | "loading"
   | "done"
   | "error";
@@ -91,8 +98,7 @@ export default function Workspace() {
   const [selectedChapterIndexes, setSelectedChapterIndexes] = useState<
     number[]
   >([]);
-  const summaryRunIdRef = useRef(0);
-  const summaryTaskStartedRef = useRef(false);
+  const workspaceVersionRef = useRef(0);
   const location = useLocation();
   const isWorkspaceIndex = location.pathname === "/workspace";
 
@@ -131,9 +137,7 @@ export default function Workspace() {
             chapter.index,
             hasStoredChapters && summarizedChapterIndexes.has(chapter.index)
               ? "done"
-              : hasStoredChapters
-                ? "pending"
-                : "idle",
+              : "idle",
           ]),
         ),
       );
@@ -145,83 +149,6 @@ export default function Workspace() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    if (!hasStoredNovelChapters || summaryTaskStartedRef.current) {
-      return;
-    }
-
-    const pendingChapters = chapters.filter(
-      (chapter) => chapterSceneSummaryStatuses[chapter.index] === "pending",
-    );
-
-    if (pendingChapters.length === 0) {
-      return;
-    }
-
-    summaryTaskStartedRef.current = true;
-    const summaryRunId = summaryRunIdRef.current + 1;
-    summaryRunIdRef.current = summaryRunId;
-
-    void summarizeChapterScenes(pendingChapters, {
-      concurrency: 3,
-      onChapterComplete: (_chapter, summary) => {
-        if (summaryRunIdRef.current !== summaryRunId) {
-          return;
-        }
-
-        setChapterSceneSummaries((currentSummaries) => {
-          const nextSummaries = mergeChapterSceneSummary(
-            currentSummaries,
-            summary,
-          );
-          void saveChapterSceneSummaries(nextSummaries);
-          return nextSummaries;
-        });
-      },
-      onChapterError: (chapter) => {
-        if (summaryRunIdRef.current !== summaryRunId) {
-          return;
-        }
-
-        setChapterSummaryStatus(
-          setChapterSceneSummaryStatuses,
-          chapter.index,
-          "error",
-        );
-      },
-      onChapterStart: (chapter) => {
-        if (summaryRunIdRef.current !== summaryRunId) {
-          return;
-        }
-
-        setChapterSummaryStatus(
-          setChapterSceneSummaryStatuses,
-          chapter.index,
-          "loading",
-        );
-      },
-      onProgress: (_completed, _total, chapter) => {
-        if (summaryRunIdRef.current !== summaryRunId) {
-          return;
-        }
-
-        setChapterSummaryStatus(
-          setChapterSceneSummaryStatuses,
-          chapter.index,
-          "done",
-        );
-      },
-    })
-      .catch((error) => {
-        console.error(`Background scene summary failed: ${error}`);
-      })
-      .finally(() => {
-        if (summaryRunIdRef.current === summaryRunId) {
-          summaryTaskStartedRef.current = false;
-        }
-      });
-  }, [chapters, chapterSceneSummaryStatuses]);
 
   function handleMergeChapters() {
     if (selectedChapterIndexes.length < 2 || !mergeTitle.trim()) {
@@ -252,9 +179,16 @@ export default function Workspace() {
     resetChapters(renameNovelChapter(chapters, chapterIndex, title));
   }
 
+  function handleUpdateChapterContent(chapterIndex: number, content: string) {
+    resetChapters(updateNovelChapterContent(chapters, chapterIndex, content));
+  }
+
+  function handleDeleteChapter(chapterIndex: number) {
+    resetChapters(deleteNovelChapter(chapters, chapterIndex));
+  }
+
   function resetChapters(nextChapters: NovelChapter[]) {
-    summaryRunIdRef.current += 1;
-    summaryTaskStartedRef.current = false;
+    workspaceVersionRef.current += 1;
     setChapters(nextChapters);
     setScriptDocument(null);
     void clearScriptDocument();
@@ -264,9 +198,62 @@ export default function Workspace() {
     void saveChapterSceneSummaries([]);
     setChapterSceneSummaryStatuses(
       Object.fromEntries(
-        nextChapters.map((chapter) => [chapter.index, "pending"]),
+        nextChapters.map((chapter) => [chapter.index, "idle"]),
       ),
     );
+  }
+
+  async function handleGenerateChapterSceneSummary(chapterIndex: number) {
+    const chapter = chapters.find((item) => item.index === chapterIndex);
+
+    if (!chapter) {
+      return;
+    }
+
+    const workspaceVersion = workspaceVersionRef.current;
+    setChapterSummaryStatus(
+      setChapterSceneSummaryStatuses,
+      chapter.index,
+      "loading",
+    );
+
+    try {
+      const summary = await getSceneSummaryWithRetry(
+        chapter.index,
+        formatNovelChapterTitle(chapter),
+        chapter.content,
+      );
+
+      if (workspaceVersionRef.current !== workspaceVersion) {
+        return;
+      }
+
+      setChapterSceneSummaries((currentSummaries) => {
+        const nextSummaries = mergeChapterSceneSummary(
+          currentSummaries,
+          summary,
+        );
+        void saveChapterSceneSummaries(nextSummaries);
+        return nextSummaries;
+      });
+      setChapterSummaryStatus(
+        setChapterSceneSummaryStatuses,
+        chapter.index,
+        "done",
+      );
+    } catch (error) {
+      console.error(`Scene summary generation failed: ${error}`);
+
+      if (workspaceVersionRef.current !== workspaceVersion) {
+        return;
+      }
+
+      setChapterSummaryStatus(
+        setChapterSceneSummaryStatuses,
+        chapter.index,
+        "error",
+      );
+    }
   }
 
   async function handleGenerateScriptStructure() {
@@ -362,7 +349,9 @@ export default function Workspace() {
                 className="min-w-0 flex-1 justify-start"
               >
                 <Link to={`/workspace/chapters/${chapter.index}`}>
-                  <span className="truncate">{chapter.title}</span>
+                  <span className="truncate">
+                    {formatNovelChapterTitle(chapter)}
+                  </span>
                 </Link>
               </Button>
             </div>
@@ -422,8 +411,11 @@ export default function Workspace() {
                 chapterSceneSummaries,
                 chapterSceneSummaryStatuses,
                 scriptDocument,
+                deleteChapter: handleDeleteChapter,
+                generateChapterSceneSummary: handleGenerateChapterSceneSummary,
                 renameChapter: handleRenameChapter,
                 splitChapter: handleSplitChapter,
+                updateChapterContent: handleUpdateChapterContent,
               } satisfies WorkspaceOutletContext
             }
           />
