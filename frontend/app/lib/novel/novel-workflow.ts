@@ -1,66 +1,90 @@
 import type { NovelChapter } from "~/lib/novel/chapter-splitter";
+import {
+  getStoredDocument,
+  setStoredDocument,
+} from "~/lib/storage/indexed-db";
 import type { ChapterSceneSummaryList } from "~/types/script";
 
 const CHAPTERS_STORAGE_KEY = "deus-ex-machina:novel-chapters";
 const SCENE_SUMMARIES_STORAGE_KEY = "deus-ex-machina:chapter-scene-summaries";
 
-export function saveNovelChapters(chapters: NovelChapter[]) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  window.sessionStorage.setItem(CHAPTERS_STORAGE_KEY, JSON.stringify(chapters));
+export async function saveNovelChapters(chapters: NovelChapter[]) {
+  await setStoredDocument(CHAPTERS_STORAGE_KEY, chapters);
+  removeLegacySessionDocument(CHAPTERS_STORAGE_KEY);
 }
 
-export function loadNovelChapters() {
-  if (typeof window === "undefined") {
-    return [];
+export async function loadNovelChapters() {
+  const storedChapters =
+    await getStoredDocument<NovelChapter[]>(CHAPTERS_STORAGE_KEY);
+
+  if (storedChapters) {
+    return storedChapters;
   }
 
-  const storedChapters = window.sessionStorage.getItem(CHAPTERS_STORAGE_KEY);
+  const legacyChapters =
+    loadLegacySessionDocument<NovelChapter[]>(CHAPTERS_STORAGE_KEY) ?? [];
 
-  if (!storedChapters) {
-    return [];
+  if (legacyChapters.length > 0) {
+    await saveNovelChapters(legacyChapters);
+    removeLegacySessionDocument(CHAPTERS_STORAGE_KEY);
   }
 
-  try {
-    return JSON.parse(storedChapters) as NovelChapter[];
-  } catch {
-    return [];
-  }
+  return legacyChapters;
 }
 
-export function saveChapterSceneSummaries(
+export async function saveChapterSceneSummaries(
   summaries: ChapterSceneSummaryList[],
 ) {
+  await setStoredDocument(SCENE_SUMMARIES_STORAGE_KEY, summaries);
+  removeLegacySessionDocument(SCENE_SUMMARIES_STORAGE_KEY);
+}
+
+export async function loadChapterSceneSummaries() {
+  const storedSummaries = await getStoredDocument<ChapterSceneSummaryList[]>(
+    SCENE_SUMMARIES_STORAGE_KEY,
+  );
+
+  if (storedSummaries) {
+    return storedSummaries;
+  }
+
+  const legacySummaries =
+    loadLegacySessionDocument<ChapterSceneSummaryList[]>(
+      SCENE_SUMMARIES_STORAGE_KEY,
+    ) ?? [];
+
+  if (legacySummaries.length > 0) {
+    await saveChapterSceneSummaries(legacySummaries);
+    removeLegacySessionDocument(SCENE_SUMMARIES_STORAGE_KEY);
+  }
+
+  return legacySummaries;
+}
+
+function loadLegacySessionDocument<T>(key: string) {
+  if (typeof window === "undefined") {
+    return null;
+  }
+
+  const storedValue = window.sessionStorage.getItem(key);
+
+  if (!storedValue) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(storedValue) as T;
+  } catch {
+    return null;
+  }
+}
+
+function removeLegacySessionDocument(key: string) {
   if (typeof window === "undefined") {
     return;
   }
 
-  window.sessionStorage.setItem(
-    SCENE_SUMMARIES_STORAGE_KEY,
-    JSON.stringify(summaries),
-  );
-}
-
-export function loadChapterSceneSummaries() {
-  if (typeof window === "undefined") {
-    return [];
-  }
-
-  const storedSummaries = window.sessionStorage.getItem(
-    SCENE_SUMMARIES_STORAGE_KEY,
-  );
-
-  if (!storedSummaries) {
-    return [];
-  }
-
-  try {
-    return JSON.parse(storedSummaries) as ChapterSceneSummaryList[];
-  } catch {
-    return [];
-  }
+  window.sessionStorage.removeItem(key);
 }
 
 export function createSceneSummaryRouteId(

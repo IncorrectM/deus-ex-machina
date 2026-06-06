@@ -45,9 +45,9 @@ export default function UploadDialog() {
       const novelText = await selectedFile.text();
       const chapters = splitNovelChapters(novelText);
 
-      saveNovelChapters(chapters);
-      saveChapterSceneSummaries([]);
-      clearScriptDocument();
+      await saveNovelChapters(chapters);
+      await saveChapterSceneSummaries([]);
+      await clearScriptDocument();
       navigate("/workspace");
     } catch (error) {
       setError(error instanceof Error ? error.message : "章节拆分失败");

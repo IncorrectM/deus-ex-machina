@@ -26,19 +26,22 @@ export default function PasteDialog() {
   const navigate = useNavigate();
   const [novelText, setNovelText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
-  function handleConfirm() {
+  async function handleConfirm() {
     setError(null);
+    setIsSaving(true);
 
     try {
       const chapters = splitNovelChapters(novelText);
 
-      saveNovelChapters(chapters);
-      saveChapterSceneSummaries([]);
-      clearScriptDocument();
+      await saveNovelChapters(chapters);
+      await saveChapterSceneSummaries([]);
+      await clearScriptDocument();
       navigate("/workspace");
     } catch (error) {
       setError(error instanceof Error ? error.message : "章节拆分失败");
+      setIsSaving(false);
     }
   }
 
@@ -58,12 +61,12 @@ export default function PasteDialog() {
           {error ? <p className="text-destructive">{error}</p> : null}
           <DialogFooter>
             <Button
-              disabled={!novelText.trim()}
+              disabled={!novelText.trim() || isSaving}
               onClick={handleConfirm}
             >
-              确定
+              {isSaving ? "保存中" : "确定"}
             </Button>
-            <Button asChild variant="secondary">
+            <Button asChild disabled={isSaving} variant="secondary">
               <Link to="/">取消</Link>
             </Button>
           </DialogFooter>

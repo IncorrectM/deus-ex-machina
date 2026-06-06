@@ -97,35 +97,53 @@ export default function Workspace() {
   const isWorkspaceIndex = location.pathname === "/workspace";
 
   useEffect(() => {
-    const storedScript = loadScriptDocument();
-    const storedChapters = loadNovelChapters();
-    const hasStoredChapters = storedChapters.length > 0;
-    const nextChapters = hasStoredChapters ? storedChapters : [];
-    const storedSummaries = loadChapterSceneSummaries();
+    let cancelled = false;
 
-    if (storedScript) {
-      setScriptDocument(storedScript);
+    async function loadWorkspaceData() {
+      const [storedScript, storedChapters, storedSummaries] =
+        await Promise.all([
+          loadScriptDocument(),
+          loadNovelChapters(),
+          loadChapterSceneSummaries(),
+        ]);
+
+      if (cancelled) {
+        return;
+      }
+
+      const hasStoredChapters = storedChapters.length > 0;
+      const nextChapters = hasStoredChapters ? storedChapters : [];
+
+      if (storedScript) {
+        setScriptDocument(storedScript);
+      }
+
+      setHasStoredNovelChapters(hasStoredChapters);
+      setChapters(nextChapters);
+      setChapterSceneSummaries(storedSummaries);
+
+      const summarizedChapterIndexes = new Set(
+        storedSummaries.map((summary) => summary.chapter_index),
+      );
+      setChapterSceneSummaryStatuses(
+        Object.fromEntries(
+          nextChapters.map((chapter) => [
+            chapter.index,
+            hasStoredChapters && summarizedChapterIndexes.has(chapter.index)
+              ? "done"
+              : hasStoredChapters
+                ? "pending"
+                : "idle",
+          ]),
+        ),
+      );
     }
 
-    setHasStoredNovelChapters(hasStoredChapters);
-    setChapters(nextChapters);
-    setChapterSceneSummaries(storedSummaries);
+    void loadWorkspaceData();
 
-    const summarizedChapterIndexes = new Set(
-      storedSummaries.map((summary) => summary.chapter_index),
-    );
-    setChapterSceneSummaryStatuses(
-      Object.fromEntries(
-        nextChapters.map((chapter) => [
-          chapter.index,
-          hasStoredChapters && summarizedChapterIndexes.has(chapter.index)
-            ? "done"
-            : hasStoredChapters
-              ? "pending"
-              : "idle",
-        ]),
-      ),
-    );
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -157,7 +175,7 @@ export default function Workspace() {
             currentSummaries,
             summary,
           );
-          saveChapterSceneSummaries(nextSummaries);
+          void saveChapterSceneSummaries(nextSummaries);
           return nextSummaries;
         });
       },
@@ -239,11 +257,11 @@ export default function Workspace() {
     summaryTaskStartedRef.current = false;
     setChapters(nextChapters);
     setScriptDocument(null);
-    clearScriptDocument();
+    void clearScriptDocument();
     setHasStoredNovelChapters(true);
-    saveNovelChapters(nextChapters);
+    void saveNovelChapters(nextChapters);
     setChapterSceneSummaries([]);
-    saveChapterSceneSummaries([]);
+    void saveChapterSceneSummaries([]);
     setChapterSceneSummaryStatuses(
       Object.fromEntries(
         nextChapters.map((chapter) => [chapter.index, "pending"]),
@@ -262,7 +280,7 @@ export default function Workspace() {
       });
 
       setScriptDocument(nextScriptDocument);
-      saveScriptDocument(nextScriptDocument);
+      await saveScriptDocument(nextScriptDocument);
       setScriptGenerationLoading(false);
     } catch (error) {
       setScriptGenerationError(
