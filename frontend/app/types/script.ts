@@ -193,6 +193,283 @@ export const ChapterSceneSummaryListSchema = z
   .strict()
   .describe("Lightweight scene summaries for one source chapter.");
 
+export const ChapterSourceRangeSchema = z
+  .object({
+    sourceStartOffset: z.number().int().min(0),
+    sourceEndOffset: z.number().int().min(0),
+    contentStartOffset: z.number().int().min(0),
+    contentEndOffset: z.number().int().min(0),
+  })
+  .strict()
+  .describe("Original source text offsets for a chapter.");
+
+export const ChapterSummarySchema = z
+  .object({
+    chapterId: z.string().min(1),
+    chapterIndex: z.number().int().min(1),
+    chapterTitle: z.string().min(1),
+    sourceRange: ChapterSourceRangeSchema,
+    summary: z.string().min(1),
+    facts: z.array(z.string().min(1)).default([]),
+    inferences: z.array(z.string().min(1)).default([]),
+    uncertainties: z.array(z.string().min(1)).default([]),
+    keyEvents: z.array(z.string().min(1)).default([]),
+    characters: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1),
+            roleInChapter: z.string().min(1),
+            stateChange: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    locations: z.array(z.string().min(1)).default([]),
+    props: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1),
+            description: z.string().optional(),
+            owner: z.string().optional(),
+            status: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    foreshadowing: z
+      .array(
+        z
+          .object({
+            clue: z.string().min(1),
+            relatedCharacters: z.array(z.string().min(1)).optional(),
+            status: z.enum(["new", "continued", "resolved"]),
+          })
+          .strict(),
+      )
+      .default([]),
+    conflicts: z.array(z.string().min(1)).default([]),
+    endingState: z
+      .object({
+        characterStates: z.array(z.string().min(1)).default([]),
+        unresolvedQuestions: z.array(z.string().min(1)).default([]),
+        nextHooks: z.array(z.string().min(1)).default([]),
+      })
+      .strict(),
+  })
+  .strict()
+  .describe("Structured summary for one source chapter.");
+
+export const GlobalMemoryPatchSchema = z
+  .object({
+    mainPlotUpdates: z
+      .object({
+        currentGoal: z.string().optional(),
+        currentConflict: z.string().optional(),
+        knownTruths: z.array(z.string().min(1)).optional(),
+        openQuestions: z.array(z.string().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
+    characterUpdates: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1),
+            aliases: z.array(z.string().min(1)).optional(),
+            currentStatus: z.string().optional(),
+            relationshipUpdates: z
+              .array(
+                z
+                  .object({
+                    target: z.string().min(1),
+                    relation: z.string().min(1),
+                    status: z.string().optional(),
+                  })
+                  .strict(),
+              )
+              .optional(),
+            newImportantHistory: z.array(z.string().min(1)).optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    locationUpdates: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1),
+            description: z.string().optional(),
+            importance: z.string().optional(),
+            relatedEvents: z.array(z.string().min(1)).optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    propUpdates: z
+      .array(
+        z
+          .object({
+            name: z.string().min(1),
+            description: z.string().optional(),
+            owner: z.string().optional(),
+            currentLocation: z.string().optional(),
+            status: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    foreshadowingUpdates: z
+      .array(
+        z
+          .object({
+            id: z.string().optional(),
+            clue: z.string().min(1),
+            status: z.enum(["open", "resolved", "dropped"]),
+            introducedInChapter: z.number().int().min(1).optional(),
+            resolvedInChapter: z.number().int().min(1).optional(),
+            note: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    timelineEvents: z
+      .array(
+        z
+          .object({
+            chapterIndex: z.number().int().min(1),
+            event: z.string().min(1),
+          })
+          .strict(),
+      )
+      .default([]),
+  })
+  .strict()
+  .describe("Patch for updating global story memory.");
+
+export const ArcMemoryPatchSchema = z
+  .object({
+    arcId: z.string().optional(),
+    title: z.string().optional(),
+    startChapter: z.number().int().min(1).optional(),
+    endChapter: z.number().int().min(1).optional(),
+    summaryPatch: z.string().optional(),
+    mainCharacters: z.array(z.string().min(1)).optional(),
+    mainConflict: z.string().optional(),
+    importantEvents: z.array(z.string().min(1)).optional(),
+    unresolvedHooks: z.array(z.string().min(1)).optional(),
+  })
+  .strict()
+  .describe("Patch for updating one story arc.");
+
+export const ChapterScriptPatchSchema = z
+  .object({
+    chapterIndex: z.number().int().min(1),
+    chapterTitle: z.string().min(1),
+    localCharacters: z
+      .array(
+        z
+          .object({
+            localId: z.string().min(1),
+            name: z.string().min(1),
+            aliases: z.array(z.string().min(1)).optional(),
+            description: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    localLocations: z
+      .array(
+        z
+          .object({
+            localId: z.string().min(1),
+            name: z.string().min(1),
+            description: z.string().optional(),
+          })
+          .strict(),
+      )
+      .default([]),
+    scenes: z
+      .array(
+        z
+          .object({
+            localId: z.string().min(1),
+            title: z.string().min(1),
+            location: z.string().optional(),
+            time: z.string().optional(),
+            charactersPresent: z.array(z.string().min(1)).default([]),
+            action: z.array(z.string().min(1)).min(1),
+            dialogue: z
+              .array(
+                z
+                  .object({
+                    character: z.string().min(1),
+                    line: z.string().min(1),
+                  })
+                  .strict(),
+              )
+              .default([]),
+            timeline: z
+              .array(
+                z.discriminatedUnion("type", [
+                  z
+                    .object({
+                      type: z.literal("action"),
+                      text: z.string().min(1),
+                    })
+                    .strict(),
+                  z
+                    .object({
+                      type: z.literal("dialogue"),
+                      character: z.string().min(1),
+                      line: z.string().min(1),
+                    })
+                    .strict(),
+                ]),
+              )
+              .min(1),
+          })
+          .strict(),
+      )
+      .min(1),
+    continuityNotes: z.array(z.string().min(1)).default([]),
+    unresolvedQuestions: z.array(z.string().min(1)).default([]),
+  })
+  .strict()
+  .describe("One chapter's local screenplay patch.");
+
+export const ChapterScriptGenerationBundleSchema = z
+  .object({
+    chapterSummary: ChapterSummarySchema,
+    globalMemoryPatch: GlobalMemoryPatchSchema,
+    arcMemoryPatches: z.array(ArcMemoryPatchSchema).default([]),
+    chapterScriptPatch: ChapterScriptPatchSchema,
+  })
+  .strict()
+  .describe("All generated patch data for one chapter.");
+
+export const ScriptMergeIndexSchema = z
+  .object({
+    characterMap: z.record(z.string(), z.string()),
+    locationMap: z.record(z.string(), z.string()),
+    sceneMap: z.record(z.string(), z.string()),
+    conflicts: z
+      .array(
+        z
+          .object({
+            type: z.enum(["character", "location", "scene"]),
+            localKey: z.string().min(1),
+            candidates: z.array(z.string().min(1)),
+            reason: z.string().min(1),
+          })
+          .strict(),
+      )
+      .default([]),
+  })
+  .strict()
+  .describe("Mapping from chapter-local screenplay ids to global screenplay ids.");
+
 export const ScreenplayScriptSchema = z
   .object({
     metadata: ScriptMetadataSchema,
@@ -233,6 +510,14 @@ export type ChapterSceneSummary = z.infer<typeof ChapterSceneSummarySchema>;
 export type ChapterSceneSummaryList = z.infer<
   typeof ChapterSceneSummaryListSchema
 >;
+export type ChapterSummary = z.infer<typeof ChapterSummarySchema>;
+export type GlobalMemoryPatch = z.infer<typeof GlobalMemoryPatchSchema>;
+export type ArcMemoryPatch = z.infer<typeof ArcMemoryPatchSchema>;
+export type ChapterScriptPatch = z.infer<typeof ChapterScriptPatchSchema>;
+export type ChapterScriptGenerationBundle = z.infer<
+  typeof ChapterScriptGenerationBundleSchema
+>;
+export type ScriptMergeIndex = z.infer<typeof ScriptMergeIndexSchema>;
 export type ScriptCharacter = z.infer<typeof ScriptCharacterSchema>;
 export type ScriptMetadata = z.infer<typeof ScriptMetadataSchema>;
 export type ScreenplayScript = z.infer<typeof ScreenplayScriptSchema>;

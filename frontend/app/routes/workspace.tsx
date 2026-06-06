@@ -10,16 +10,19 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router";
 
+import { generateLongNovelScriptStructure } from "~/lib/ai/generate-chapter-script-patches";
 import { getSceneSummaryWithRetry } from "~/lib/ai/summarize-chapter-scenes";
-import { generateScriptStructureWithRetry } from "~/lib/ai/generate-script-structure";
 import {
   formatNovelChapterTitle,
   type NovelChapter,
 } from "~/lib/novel/chapter-splitter";
 import {
   clearScriptDocument,
+  loadChapterScriptBundles,
   loadScriptDocument,
+  saveChapterScriptBundles,
   saveScriptDocument,
+  saveScriptMergeIndex,
 } from "~/lib/script-workflow";
 import {
   loadChapterSceneSummaries,
@@ -32,7 +35,11 @@ import {
   splitNovelChapter,
   updateNovelChapterContent,
 } from "~/lib/novel/novel-workflow";
-import type { ChapterSceneSummaryList, ScriptDocument } from "~/types/script";
+import type {
+  ChapterSceneSummaryList,
+  ChapterScriptGenerationBundle,
+  ScriptDocument,
+} from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
   Card,
@@ -50,7 +57,10 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
-import { LoadingOverlay } from "~/components/loading-overlay";
+import {
+  LoadingOverlay,
+  type LoadingOverlayItem,
+} from "~/components/loading-overlay";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
 
 export function meta({}: Route.MetaArgs) {
@@ -78,6 +88,8 @@ export type ChapterSceneSummaryStatus =
   | "done"
   | "error";
 
+type ScriptGenerationFilter = "all" | "generated" | "ungenerated";
+
 export default function Workspace() {
   const [scriptDocument, setScriptDocument] =
     useState<ScriptDocument | null>(null);
@@ -94,7 +106,19 @@ export default function Workspace() {
   const [scriptGenerationError, setScriptGenerationError] = useState<
     string | null
   >(null);
+  const [scriptGenerationDialogOpen, setScriptGenerationDialogOpen] =
+    useState(false);
+  const [scriptGenerationFilter, setScriptGenerationFilter] =
+    useState<ScriptGenerationFilter>("all");
+  const [scriptGenerationItems, setScriptGenerationItems] = useState<
+    LoadingOverlayItem[]
+  >([]);
   const [scriptGenerationLoading, setScriptGenerationLoading] = useState(false);
+  const [scriptGenerationChapterIndexes, setScriptGenerationChapterIndexes] =
+    useState<number[]>([]);
+  const [chapterScriptBundles, setChapterScriptBundles] = useState<
+    ChapterScriptGenerationBundle[]
+  >([]);
   const [selectedChapterIndexes, setSelectedChapterIndexes] = useState<
     number[]
   >([]);
@@ -106,11 +130,12 @@ export default function Workspace() {
     let cancelled = false;
 
     async function loadWorkspaceData() {
-      const [storedScript, storedChapters, storedSummaries] =
+      const [storedScript, storedChapters, storedSummaries, storedBundles] =
         await Promise.all([
           loadScriptDocument(),
           loadNovelChapters(),
           loadChapterSceneSummaries(),
+          loadChapterScriptBundles(),
         ]);
 
       if (cancelled) {
@@ -127,6 +152,7 @@ export default function Workspace() {
       setHasStoredNovelChapters(hasStoredChapters);
       setChapters(nextChapters);
       setChapterSceneSummaries(storedSummaries);
+      setChapterScriptBundles(storedBundles);
 
       const summarizedChapterIndexes = new Set(
         storedSummaries.map((summary) => summary.chapter_index),
@@ -149,6 +175,29 @@ export default function Workspace() {
       cancelled = true;
     };
   }, []);
+
+  const generatedChapterIndexes = new Set(
+    chapterScriptBundles.map(
+      (bundle) => bundle.chapterScriptPatch.chapterIndex,
+    ),
+  );
+  const filteredGenerationChapters = chapters.filter((chapter) => {
+    if (scriptGenerationFilter === "generated") {
+      return generatedChapterIndexes.has(chapter.index);
+    }
+
+    if (scriptGenerationFilter === "ungenerated") {
+      return !generatedChapterIndexes.has(chapter.index);
+    }
+
+    return true;
+  });
+
+  function openScriptGenerationDialog() {
+    setScriptGenerationChapterIndexes(chapters.map((chapter) => chapter.index));
+    setScriptGenerationFilter("all");
+    setScriptGenerationDialogOpen(true);
+  }
 
   function handleMergeChapters() {
     if (selectedChapterIndexes.length < 2 || !mergeTitle.trim()) {
@@ -192,6 +241,7 @@ export default function Workspace() {
     setChapters(nextChapters);
     setScriptDocument(null);
     void clearScriptDocument();
+    setChapterScriptBundles([]);
     setHasStoredNovelChapters(true);
     void saveNovelChapters(nextChapters);
     setChapterSceneSummaries([]);
@@ -256,22 +306,63 @@ export default function Workspace() {
     }
   }
 
-  async function handleGenerateScriptStructure() {
+  async function handleGenerateScriptStructure(chapterIndexes: number[]) {
+    const selectedIndexes = new Set(chapterIndexes);
+    const selectedChapters = chapters.filter((chapter) =>
+      selectedIndexes.has(chapter.index),
+    );
+
+    if (selectedChapters.length === 0) {
+      return;
+    }
+
+    setScriptGenerationDialogOpen(false);
     setScriptGenerationError(null);
     setScriptGenerationLoading(true);
+    setScriptGenerationItems(
+      selectedChapters.map((chapter) => ({
+        id: chapter.index,
+        label: formatNovelChapterTitle(chapter),
+        status: "pending",
+      })),
+    );
 
     try {
-      const nextScriptDocument = await generateScriptStructureWithRetry({
+      const { bundles, mergeIndex, scriptDocument: nextScriptDocument } =
+        await generateLongNovelScriptStructure({
         chapterSceneSummaries,
-        chapters,
+        chapters: selectedChapters,
+        onChapterComplete: (chapter) => {
+          setScriptGenerationItems((items) =>
+            updateLoadingItemStatus(items, chapter.index, "done"),
+          );
+        },
+        onChapterStart: (chapter) => {
+          setScriptGenerationItems((items) =>
+            updateLoadingItemStatus(items, chapter.index, "loading"),
+          );
+        },
       });
 
+      const nextBundles = mergeChapterScriptBundles(
+        chapterScriptBundles,
+        bundles,
+      );
+
       setScriptDocument(nextScriptDocument);
+      setChapterScriptBundles(nextBundles);
       await saveScriptDocument(nextScriptDocument);
+      await saveChapterScriptBundles(nextBundles);
+      await saveScriptMergeIndex(mergeIndex);
       setScriptGenerationLoading(false);
     } catch (error) {
       setScriptGenerationError(
         error instanceof Error ? error.message : "剧本结构生成失败",
+      );
+      setScriptGenerationItems((items) =>
+        items.map((item) =>
+          item.status === "loading" ? { ...item, status: "error" } : item,
+        ),
       );
       setScriptGenerationLoading(false);
     }
@@ -367,7 +458,7 @@ export default function Workspace() {
           </Button>
           <Button
             disabled={scriptGenerationLoading || chapters.length === 0}
-            onClick={handleGenerateScriptStructure}
+            onClick={openScriptGenerationDialog}
             variant="outline"
           >
             <WandSparkles className="size-4" />
@@ -393,7 +484,7 @@ export default function Workspace() {
           ) : (
             <EmptyScriptStructure
               canGenerate={chapters.length > 0}
-              onGenerate={handleGenerateScriptStructure}
+              onGenerate={openScriptGenerationDialog}
             />
           )}
         </Card>
@@ -452,22 +543,223 @@ export default function Workspace() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <Dialog
+        open={scriptGenerationDialogOpen}
+        onOpenChange={setScriptGenerationDialogOpen}
+      >
+        <DialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-2xl"
+          showCloseButton={false}
+        >
+          <DialogHeader>
+            <DialogTitle>选择生成章节</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                onClick={() => setScriptGenerationFilter("all")}
+                variant={
+                  scriptGenerationFilter === "all" ? "default" : "outline"
+                }
+              >
+                全部
+              </Button>
+              <Button
+                onClick={() => setScriptGenerationFilter("ungenerated")}
+                variant={
+                  scriptGenerationFilter === "ungenerated"
+                    ? "default"
+                    : "outline"
+                }
+              >
+                未生成
+              </Button>
+              <Button
+                onClick={() => setScriptGenerationFilter("generated")}
+                variant={
+                  scriptGenerationFilter === "generated"
+                    ? "default"
+                    : "outline"
+                }
+              >
+                已生成
+              </Button>
+              <Button
+                onClick={() =>
+                  setScriptGenerationChapterIndexes(
+                    uniqueNumbers([
+                      ...scriptGenerationChapterIndexes,
+                      ...filteredGenerationChapters.map(
+                        (chapter) => chapter.index,
+                      ),
+                    ]),
+                  )
+                }
+                variant="outline"
+              >
+                全选
+              </Button>
+              <Button
+                onClick={() =>
+                  setScriptGenerationChapterIndexes((indexes) => {
+                    const selectedIndexes = new Set(indexes);
+                    const filteredIndexes = new Set(
+                      filteredGenerationChapters.map(
+                        (chapter) => chapter.index,
+                      ),
+                    );
+                    const unchangedIndexes = indexes.filter(
+                      (index) => !filteredIndexes.has(index),
+                    );
+                    const invertedIndexes = filteredGenerationChapters
+                      .filter((chapter) => !selectedIndexes.has(chapter.index))
+                      .map((chapter) => chapter.index);
+
+                    return uniqueNumbers([
+                      ...unchangedIndexes,
+                      ...invertedIndexes,
+                    ]);
+                  })
+                }
+                variant="outline"
+              >
+                反选
+              </Button>
+              <Button
+                onClick={() =>
+                  setScriptGenerationChapterIndexes((indexes) => {
+                    const filteredIndexes = new Set(
+                      filteredGenerationChapters.map(
+                        (chapter) => chapter.index,
+                      ),
+                    );
+
+                    return indexes.filter(
+                      (index) => !filteredIndexes.has(index),
+                    );
+                  })
+                }
+                variant="outline"
+              >
+                清空
+              </Button>
+              <div className="text-muted-foreground">
+                已选择 {scriptGenerationChapterIndexes.length} /{" "}
+                {chapters.length} 章，当前显示{" "}
+                {filteredGenerationChapters.length} 章
+              </div>
+            </div>
+            <div className="max-h-[calc(100dvh-14rem)] space-y-2 overflow-auto rounded-md border p-2">
+              {filteredGenerationChapters.length > 0 ? (
+                filteredGenerationChapters.map((chapter) => (
+                  <label
+                    className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 hover:bg-muted"
+                    key={chapter.index}
+                  >
+                    <Checkbox
+                      checked={scriptGenerationChapterIndexes.includes(
+                        chapter.index,
+                      )}
+                      onCheckedChange={(checked) => {
+                        setScriptGenerationChapterIndexes((indexes) =>
+                          checked
+                            ? uniqueNumbers([...indexes, chapter.index])
+                            : indexes.filter(
+                                (index) => index !== chapter.index,
+                              ),
+                        );
+                      }}
+                    />
+                    <span className="min-w-0 truncate">
+                      {formatNovelChapterTitle(chapter)}
+                    </span>
+                    <span className="ml-auto shrink-0 text-muted-foreground">
+                      {generatedChapterIndexes.has(chapter.index)
+                        ? "已生成"
+                        : "未生成"}
+                    </span>
+                  </label>
+                ))
+              ) : (
+                <div className="rounded-md px-3 py-6 text-center text-muted-foreground">
+                  当前筛选条件下没有章节
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              disabled={scriptGenerationChapterIndexes.length === 0}
+              onClick={() =>
+                handleGenerateScriptStructure(scriptGenerationChapterIndexes)
+              }
+            >
+              生成
+            </Button>
+            <Button
+              onClick={() => setScriptGenerationDialogOpen(false)}
+              variant="secondary"
+            >
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {(scriptGenerationLoading || scriptGenerationError) ? (
         <LoadingOverlay
-          description="正在根据章节正文和场景速览生成初始剧本结构"
+          description="正在逐章生成结构化剧本 Patch，并合并为完整剧本结构"
           error={scriptGenerationError}
+          items={scriptGenerationItems}
           onCancel={
             scriptGenerationError
               ? () => setScriptGenerationError(null)
               : undefined
           }
-          onRetry={scriptGenerationError ? handleGenerateScriptStructure : undefined}
+          onRetry={
+            scriptGenerationError
+              ? () => handleGenerateScriptStructure(scriptGenerationChapterIndexes)
+              : undefined
+          }
           title={
             scriptGenerationError ? "剧本结构生成失败" : "正在生成剧本结构"
           }
         />
       ) : null}
     </main>
+  );
+}
+
+function updateLoadingItemStatus(
+  items: LoadingOverlayItem[],
+  id: string | number,
+  status: LoadingOverlayItem["status"],
+) {
+  return items.map((item) => (item.id === id ? { ...item, status } : item));
+}
+
+function uniqueNumbers(values: number[]) {
+  return [...new Set(values)].sort((first, second) => first - second);
+}
+
+function mergeChapterScriptBundles(
+  currentBundles: ChapterScriptGenerationBundle[],
+  nextBundles: ChapterScriptGenerationBundle[],
+) {
+  const bundleMap = new Map(
+    currentBundles.map((bundle) => [
+      bundle.chapterScriptPatch.chapterIndex,
+      bundle,
+    ]),
+  );
+
+  for (const bundle of nextBundles) {
+    bundleMap.set(bundle.chapterScriptPatch.chapterIndex, bundle);
+  }
+
+  return [...bundleMap.values()].sort(
+    (first, second) =>
+      first.chapterScriptPatch.chapterIndex -
+      second.chapterScriptPatch.chapterIndex,
   );
 }
 
