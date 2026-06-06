@@ -367,6 +367,17 @@ export const ArcMemoryPatchSchema = z
   .strict()
   .describe("Patch for updating one story arc.");
 
+export const ChapterMemoryBundleSchema = z
+  .object({
+    chapterIndex: z.number().int().min(1),
+    chapterTitle: z.string().min(1),
+    chapterSummary: ChapterSummarySchema,
+    globalMemoryPatch: GlobalMemoryPatchSchema,
+    arcMemoryPatches: z.array(ArcMemoryPatchSchema).default([]),
+  })
+  .strict()
+  .describe("Generated memory bundle for one chapter.");
+
 export const ChapterScriptPatchSchema = z
   .object({
     chapterIndex: z.number().int().min(1),
@@ -454,15 +465,12 @@ export const ChapterScriptPatchSchema = z
   .strict()
   .describe("One chapter's local screenplay patch.");
 
-export const ChapterScriptGenerationBundleSchema = z
-  .object({
-    chapterSummary: ChapterSummarySchema,
-    globalMemoryPatch: GlobalMemoryPatchSchema,
-    arcMemoryPatches: z.array(ArcMemoryPatchSchema).default([]),
+export const ChapterScriptGenerationBundleSchema =
+  ChapterMemoryBundleSchema.extend({
     chapterScriptPatch: ChapterScriptPatchSchema,
   })
-  .strict()
-  .describe("All generated patch data for one chapter.");
+    .strict()
+    .describe("All generated patch data for one chapter.");
 
 export const ScriptMergeIndexSchema = z
   .object({
@@ -528,6 +536,7 @@ export type ChapterSceneSummaryList = z.infer<
 export type ChapterSummary = z.infer<typeof ChapterSummarySchema>;
 export type GlobalMemoryPatch = z.infer<typeof GlobalMemoryPatchSchema>;
 export type ArcMemoryPatch = z.infer<typeof ArcMemoryPatchSchema>;
+export type ChapterMemoryBundle = z.infer<typeof ChapterMemoryBundleSchema>;
 export type ChapterScriptPatch = z.infer<typeof ChapterScriptPatchSchema>;
 export type ChapterScriptGenerationBundle = z.infer<
   typeof ChapterScriptGenerationBundleSchema

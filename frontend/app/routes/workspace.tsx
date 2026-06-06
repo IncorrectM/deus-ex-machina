@@ -355,7 +355,7 @@ export default function Workspace() {
       selectedChapters.map((chapter) => ({
         id: chapter.index,
         label: formatNovelChapterTitle(chapter),
-        status: "pending",
+        status: "waiting",
       })),
     );
 
@@ -371,7 +371,12 @@ export default function Workspace() {
         },
         onChapterStart: (chapter) => {
           setScriptGenerationItems((items) =>
-            updateLoadingItemStatus(items, chapter.index, "loading"),
+            updateLoadingItemStatus(items, chapter.index, "waiting"),
+          );
+        },
+        onChapterStatus: (chapter, status) => {
+          setScriptGenerationItems((items) =>
+            updateLoadingItemStatus(items, chapter.index, status),
           );
         },
       });
@@ -393,7 +398,9 @@ export default function Workspace() {
       );
       setScriptGenerationItems((items) =>
         items.map((item) =>
-          item.status === "loading" ? { ...item, status: "error" } : item,
+          item.status !== "done" && item.status !== "error"
+            ? { ...item, status: "error" }
+            : item,
         ),
       );
       setScriptGenerationLoading(false);
