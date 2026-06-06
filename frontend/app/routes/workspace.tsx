@@ -24,6 +24,7 @@ import {
   saveScriptDocument,
   saveScriptMergeIndex,
 } from "~/lib/script-workflow";
+import { formatCharacterRole } from "~/lib/script-display";
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
@@ -879,7 +880,7 @@ function ScriptStructurePanel({
                     {character.id} · {character.name}
                   </span>
                   <span className="text-muted-foreground">
-                    {character.role ?? "unknown"}
+                    {formatCharacterRole(character.role)}
                     {character.first_appearance
                       ? ` · first_appearance: ${character.first_appearance}`
                       : ""}
