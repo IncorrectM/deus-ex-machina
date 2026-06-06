@@ -89,15 +89,21 @@ export default function MetadataInspector() {
           value={metadata.source_title ?? "-"}
         />
         <ChapterRangeField chapterIndexes={metadata.source_chapters} />
-        <LanguageField
-          language={metadata.language}
-          onChange={(language) => updateScriptMetadata({ language })}
-        />
-        <EditableTextField
-          label="版本"
-          onEdit={() => openTextEditor("version", metadata.version)}
-          value={metadata.version}
-        />
+        <div className="flex flex-row items-center gap-3">
+          <div className="flex-1 min-w-0 h-full">
+            <LanguageField
+              language={metadata.language}
+              onChange={(language) => updateScriptMetadata({ language })}
+            />
+          </div>
+          <div className="flex-1 min-w-0 h-full">
+            <EditableTextField
+              label="版本"
+              onEdit={() => openTextEditor("version", metadata.version)}
+              value={metadata.version}
+            />
+          </div>
+        </div>
         <EditableTextField
           label="类型"
           onEdit={() => openTextEditor("genre", metadata.genre?.join(", ") ?? "")}
