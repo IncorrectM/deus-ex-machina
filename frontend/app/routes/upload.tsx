@@ -19,8 +19,10 @@ import {
 import { Input } from "~/components/ui/input";
 import { splitNovelChapters } from "~/lib/novel/chapter-splitter";
 import {
+  deriveNovelSourceTitleFromFilename,
   saveChapterSceneSummaries,
   saveNovelChapters,
+  saveNovelSourceTitle,
 } from "~/lib/novel/novel-workflow";
 import { clearScriptDocument } from "~/lib/script-workflow";
 import {
@@ -51,9 +53,11 @@ export default function UploadDialog() {
       await waitForLoadingOverlayPaint();
       const novelText = await selectedFile.text();
       const chapters = splitNovelChapters(novelText);
+      const sourceTitle = deriveNovelSourceTitleFromFilename(selectedFile.name);
 
       await saveNovelChapters(chapters);
       await saveChapterSceneSummaries([]);
+      await saveNovelSourceTitle(sourceTitle);
       await clearScriptDocument();
       await waitForMinimumLoadingTime(loadingStartedAt);
       navigate("/workspace");
@@ -83,7 +87,7 @@ export default function UploadDialog() {
               type="file"
             />
             <FieldDescription>
-              选择文本文件后会按章节标题拆分。
+              选择文本文件后会按章节标题拆分，文件名会自动作为原小说标题。
             </FieldDescription>
           </Field>
 

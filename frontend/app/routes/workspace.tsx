@@ -34,6 +34,7 @@ import {
   loadNovelChapters,
   deleteNovelChapter,
   mergeNovelChapters,
+  loadNovelSourceTitle,
   renameNovelChapter,
   saveChapterSceneSummaries,
   saveNovelChapters,
@@ -120,6 +121,7 @@ export default function Workspace() {
   >([]);
   const [chapterSceneSummaryStatuses, setChapterSceneSummaryStatuses] =
     useState<Record<number, ChapterSceneSummaryStatus>>({});
+  const [novelSourceTitle, setNovelSourceTitle] = useState<string | null>(null);
   const [hasStoredNovelChapters, setHasStoredNovelChapters] = useState(false);
   const [isSelectingChapters, setIsSelectingChapters] = useState(false);
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
@@ -151,12 +153,19 @@ export default function Workspace() {
     let cancelled = false;
 
     async function loadWorkspaceData() {
-      const [storedScript, storedChapters, storedSummaries, storedBundles] =
+      const [
+        storedScript,
+        storedChapters,
+        storedSummaries,
+        storedBundles,
+        storedSourceTitle,
+      ] =
         await Promise.all([
           loadScriptDocument(),
           loadNovelChapters(),
           loadChapterSceneSummaries(),
           loadChapterScriptBundles(),
+          loadNovelSourceTitle(),
         ]);
 
       if (cancelled) {
@@ -169,6 +178,11 @@ export default function Workspace() {
       if (storedScript) {
         setScriptDocument(storedScript);
       }
+      setNovelSourceTitle(
+        storedSourceTitle ??
+          storedScript?.script.metadata.source_title ??
+          null,
+      );
 
       setHasStoredNovelChapters(hasStoredChapters);
       setChapters(nextChapters);
@@ -527,10 +541,23 @@ export default function Workspace() {
           bundles: nextBundles,
           chapters: generatedChapters,
         });
+      const nextScriptDocumentWithSourceTitle = {
+        ...nextScriptDocument,
+        script: {
+          ...nextScriptDocument.script,
+          metadata: {
+            ...nextScriptDocument.script.metadata,
+            source_title:
+              nextScriptDocument.script.metadata.source_title ??
+              novelSourceTitle ??
+              undefined,
+          },
+        },
+      };
 
-      setScriptDocument(nextScriptDocument);
+      setScriptDocument(nextScriptDocumentWithSourceTitle);
       setChapterScriptBundles(nextBundles);
-      await saveScriptDocument(nextScriptDocument);
+      await saveScriptDocument(nextScriptDocumentWithSourceTitle);
       await saveChapterScriptBundles(nextBundles);
       await saveScriptMergeIndex(mergeIndex);
       setScriptGenerationLoading(false);

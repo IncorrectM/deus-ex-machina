@@ -4,8 +4,10 @@ import type { NovelChapter } from "~/lib/novel/chapter-splitter";
 import {
   loadChapterSceneSummaries,
   loadNovelChapters,
+  loadNovelSourceTitle,
   saveChapterSceneSummaries,
   saveNovelChapters,
+  saveNovelSourceTitle,
 } from "~/lib/novel/novel-workflow";
 import {
   clearScriptDocument,
@@ -47,6 +49,7 @@ const WorkspaceSnapshotSchema = z
         chapterSceneSummaries: z.array(ChapterSceneSummaryListSchema),
         chapterScriptBundles: z.array(ChapterScriptGenerationBundleSchema),
         chapters: z.array(NovelChapterSchema),
+        sourceTitle: z.string().nullable(),
         scriptDocument: ScriptDocumentSchema.nullable(),
         scriptMergeIndex: ScriptMergeIndexSchema.nullable(),
       })
@@ -63,12 +66,14 @@ export async function createWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
     scriptDocument,
     chapterScriptBundles,
     scriptMergeIndex,
+    sourceTitle,
   ] = await Promise.all([
     loadNovelChapters(),
     loadChapterSceneSummaries(),
     loadScriptDocument(),
     loadChapterScriptBundles(),
     loadScriptMergeIndex(),
+    loadNovelSourceTitle(),
   ]);
 
   return {
@@ -79,6 +84,7 @@ export async function createWorkspaceSnapshot(): Promise<WorkspaceSnapshot> {
       chapterSceneSummaries,
       chapterScriptBundles,
       chapters,
+      sourceTitle: sourceTitle ?? scriptDocument?.script.metadata.source_title ?? null,
       scriptDocument,
       scriptMergeIndex,
     },
@@ -95,6 +101,9 @@ export async function importWorkspaceSnapshot(value: unknown) {
   const { workspace } = result.data;
   await saveNovelChapters(workspace.chapters as NovelChapter[]);
   await saveChapterSceneSummaries(workspace.chapterSceneSummaries);
+  await saveNovelSourceTitle(
+    workspace.sourceTitle ?? workspace.scriptDocument?.script.metadata.source_title ?? null,
+  );
   await clearScriptDocument();
 
   if (workspace.scriptDocument) {

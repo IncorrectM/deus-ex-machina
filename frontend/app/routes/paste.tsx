@@ -16,6 +16,7 @@ import { splitNovelChapters } from "~/lib/novel/chapter-splitter";
 import {
   saveChapterSceneSummaries,
   saveNovelChapters,
+  saveNovelSourceTitle,
 } from "~/lib/novel/novel-workflow";
 import { clearScriptDocument } from "~/lib/script-workflow";
 import {
@@ -44,6 +45,7 @@ export default function PasteDialog() {
 
       await saveNovelChapters(chapters);
       await saveChapterSceneSummaries([]);
+      await saveNovelSourceTitle(null);
       await clearScriptDocument();
       await waitForMinimumLoadingTime(loadingStartedAt);
       navigate("/workspace");

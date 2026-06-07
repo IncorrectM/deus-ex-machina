@@ -10,6 +10,7 @@ import type { ChapterSceneSummaryList } from "~/types/script";
 
 const CHAPTERS_STORAGE_KEY = "deus-ex-machina:novel-chapters";
 const SCENE_SUMMARIES_STORAGE_KEY = "deus-ex-machina:chapter-scene-summaries";
+const SOURCE_TITLE_STORAGE_KEY = "deus-ex-machina:novel-source-title";
 
 export async function saveNovelChapters(chapters: NovelChapter[]) {
   await setStoredDocument(CHAPTERS_STORAGE_KEY, chapters);
@@ -40,6 +41,37 @@ export async function saveChapterSceneSummaries(
 ) {
   await setStoredDocument(SCENE_SUMMARIES_STORAGE_KEY, summaries);
   removeLegacySessionDocument(SCENE_SUMMARIES_STORAGE_KEY);
+}
+
+export async function saveNovelSourceTitle(sourceTitle: string | null) {
+  await setStoredDocument(SOURCE_TITLE_STORAGE_KEY, sourceTitle);
+  removeLegacySessionDocument(SOURCE_TITLE_STORAGE_KEY);
+}
+
+export async function loadNovelSourceTitle() {
+  const storedSourceTitle = await getStoredDocument<string | null>(
+    SOURCE_TITLE_STORAGE_KEY,
+  );
+
+  if (storedSourceTitle !== undefined) {
+    return storedSourceTitle;
+  }
+
+  const legacySourceTitle =
+    loadLegacySessionDocument<string | null>(SOURCE_TITLE_STORAGE_KEY) ?? null;
+
+  if (legacySourceTitle) {
+    await saveNovelSourceTitle(legacySourceTitle);
+    removeLegacySessionDocument(SOURCE_TITLE_STORAGE_KEY);
+  }
+
+  return legacySourceTitle;
+}
+
+export function deriveNovelSourceTitleFromFilename(filename: string) {
+  const baseName = filename.replace(/\.[^.]+$/, "").trim();
+
+  return baseName || null;
 }
 
 export async function loadChapterSceneSummaries() {
