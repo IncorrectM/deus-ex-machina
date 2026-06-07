@@ -35,6 +35,36 @@ Schema 设计请参照 [Novel2Script Schema 设计说明文档](./common/schema/
   - ScriptDocument YAML
   - 剧本文本 TXT
 
+## 开发
+
+### 前置要求
+
+| 工具 | 开发使用版本 |
+| --- | ---------- |
+| uv | 0.9.17 |
+| pnpm | 11.0.9 |
+
+后端服务默认占用 `8000` 端口，前端服务默认占用 `5173` 端口。
+
+### 1. 后端服务
+
+1. 在 `backend` 目录创建 `.env` 文件， 设置下列参数，用于调用大语言模型 API;
+
+```env
+DEMB_BASE_URL=
+DEMB_API_KEY=
+DEMB_API_MODEL=
+```
+
+2. 在 `backend` 目录执行指令 `uv sync` 同步 Python 环境;
+3. 在 `backend` 目录执行指令 `uv run uvicorn main:app --reload` 启动后端服务;
+
+### 2. 前端服务
+
+1. 在 `frontend` 目录执行指令 `pnpm install` 安装依赖;
+2. 在 `frontend` 目录执行指令 `pnpm dev` 启动前端开发服务;
+3. 浏览器打开 `http://localhost:5173` 访问服务;
+
 ## 当前工作流
 
 1. 在首页选择“加载文件”“粘贴文本”，或导入工作区 JSON。
@@ -61,7 +91,7 @@ Schema 设计请参照 [Novel2Script Schema 设计说明文档](./common/schema/
 - [x] 完整工作区 JSON 导入导出
 - [x] ScriptDocument YAML 和剧本文本导出
 - [x] 细粒度编辑和持久化
-- [ ] 更稳定的错误恢复和任务状态管理
+- [x] 更稳定的错误恢复和任务状态管理
 
 ## 仓库结构
 
