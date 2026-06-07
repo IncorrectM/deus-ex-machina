@@ -11,6 +11,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from "~/components/ui/dialog";
+import {
+  Field,
+  FieldDescription,
+  FieldLabel,
+} from "~/components/ui/field";
+import { Input } from "~/components/ui/input";
 import { Textarea } from "~/components/ui/textarea";
 import { splitNovelChapters } from "~/lib/novel/chapter-splitter";
 import {
@@ -31,6 +37,7 @@ export function meta({}: Route.MetaArgs) {
 export default function PasteDialog() {
   const navigate = useNavigate();
   const [novelText, setNovelText] = useState("");
+  const [sourceTitle, setSourceTitle] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -45,7 +52,7 @@ export default function PasteDialog() {
 
       await saveNovelChapters(chapters);
       await saveChapterSceneSummaries([]);
-      await saveNovelSourceTitle(null);
+      await saveNovelSourceTitle(sourceTitle.trim() || null);
       await clearScriptDocument();
       await waitForMinimumLoadingTime(loadingStartedAt);
       navigate("/workspace");
@@ -63,6 +70,18 @@ export default function PasteDialog() {
           <DialogHeader>
             <DialogTitle>粘贴文本</DialogTitle>
           </DialogHeader>
+          <Field>
+            <FieldLabel htmlFor="source-title">原小说标题</FieldLabel>
+            <Input
+              id="source-title"
+              onChange={(event) => setSourceTitle(event.target.value)}
+              placeholder="请输入原小说标题"
+              value={sourceTitle}
+            />
+            <FieldDescription>
+              这个标题会写入工作区并用于后续生成与导出。
+            </FieldDescription>
+          </Field>
           <Textarea
             className="min-h-32"
             onChange={(event) => setNovelText(event.target.value)}
