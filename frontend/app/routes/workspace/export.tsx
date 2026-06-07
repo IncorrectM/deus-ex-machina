@@ -11,6 +11,7 @@ import {
   formatScriptAsText,
 } from "~/lib/script-export";
 import { loadScriptDocument } from "~/lib/script-workflow";
+import { createWorkspaceSnapshot } from "~/lib/workspace-transfer";
 import type { ScriptDocument } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
@@ -54,15 +55,13 @@ export default function ExportDialog() {
 
   const exportBaseName = scriptDocument
     ? buildExportBaseName(scriptDocument)
-    : "script";
+    : "workspace";
   const canExportScript = Boolean(scriptDocument);
 
-  function handleExportScriptJson() {
-    if (!scriptDocument) {
-      return;
-    }
+  async function handleExportWorkspaceJson() {
+    const snapshot = await createWorkspaceSnapshot();
 
-    downloadJsonFile(`${exportBaseName}.script.json`, scriptDocument);
+    downloadJsonFile(`${exportBaseName}.workspace.json`, snapshot);
   }
 
   function handleExportScriptText() {
@@ -84,22 +83,24 @@ export default function ExportDialog() {
         </DialogHeader>
         <div className="space-y-3">
           <ExportAction
-            description="导出完整剧本数据，适合备份或交给其他工具继续处理。"
-            disabled={!canExportScript || isLoading}
+            description="导出完整工作区数据，之后导入可以继续编辑。"
+            disabled={isLoading}
             icon={<FileJson className="size-4" />}
-            onClick={handleExportScriptJson}
-            title="结构化剧本 JSON"
+            onClick={handleExportWorkspaceJson}
+            operationIcon={<Download className="size-4" />}
+            title="工作区 JSON"
           />
           <ExportAction
             description="导出接近真实剧本阅读格式的纯文本。"
             disabled={!canExportScript || isLoading}
             icon={<ScrollText className="size-4" />}
             onClick={handleExportScriptText}
+            operationIcon={<Download className="size-4" />}
             title="剧本文本 TXT"
           />
           {!canExportScript && !isLoading ? (
             <div className="rounded-md border p-3 text-muted-foreground">
-              尚未生成剧本结构。请先返回工作台生成后再导出。
+              尚未生成剧本结构。仍可导出工作区 JSON；剧本文本需要先生成剧本结构。
             </div>
           ) : null}
         </div>
@@ -121,12 +122,14 @@ function ExportAction({
   disabled,
   icon,
   onClick,
+  operationIcon,
   title,
 }: {
   description: string;
   disabled: boolean;
   icon: React.ReactNode;
   onClick: () => void;
+  operationIcon: React.ReactNode;
   title: string;
 }) {
   return (
@@ -137,7 +140,7 @@ function ExportAction({
       </div>
       <Button disabled={disabled} onClick={onClick} variant="outline">
         {icon}
-        <Download className="size-4" />
+        {operationIcon}
       </Button>
     </div>
   );
