@@ -2,6 +2,7 @@ import type { Route } from "./+types/scene";
 import { ScrollText } from "lucide-react";
 import { useOutletContext } from "react-router";
 
+import { formatChapterRanges } from "~/lib/script-display";
 import type { WorkspaceOutletContext } from "~/routes/workspace";
 import type { SceneTimelineItem } from "~/types/script";
 import { Button } from "~/components/ui/button";
@@ -38,7 +39,10 @@ export default function SceneInspector({ params }: Route.ComponentProps) {
             <Field label="标题" value={scene.title ?? "-"} />
           </div>
           <div  className="flex-1 min-w-0">
-            <Field label="原小说章节" value={scene.source_chapters.join(", ")} />
+            <Field
+              label="原小说章节"
+              value={formatChapterRanges(scene.source_chapters)}
+            />
           </div>
         </div>
         <Field

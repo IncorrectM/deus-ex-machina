@@ -1,6 +1,7 @@
 import type { Route } from "./+types/workspace";
 import type * as React from "react";
 import {
+  ChevronRight,
   Download,
   Merge,
   RefreshCcw,
@@ -62,6 +63,7 @@ import {
   DialogTrigger,
 } from "~/components/ui/dialog";
 import { Input } from "~/components/ui/input";
+import { Label } from "~/components/ui/label";
 import {
   LoadingOverlay,
   type LoadingOverlayItem,
@@ -519,7 +521,10 @@ export default function Workspace() {
 
         <Card className="min-h-0 flex-1 overflow-auto">
           {scriptDocument ? (
-            <ScriptStructurePanel scriptDocument={scriptDocument} />
+            <ScriptStructurePanel
+              chapters={chapters}
+              scriptDocument={scriptDocument}
+            />
           ) : (
             <EmptyScriptStructure
               canGenerate={chapters.length > 0}
@@ -869,11 +874,19 @@ function WorkspaceOverview({
 }
 
 function ScriptStructurePanel({
+  chapters,
   scriptDocument,
 }: {
+  chapters: NovelChapter[];
   scriptDocument: ScriptDocument;
 }) {
   const { characters, metadata, scenes } = scriptDocument.script;
+  const [showScenesByChapter, setShowScenesByChapter] = useState(true);
+  const sceneGroups = groupScenesByChapter({
+    chapters,
+    chapterIndexes: metadata.source_chapters,
+    scenes,
+  });
 
   return (
     <>
@@ -928,31 +941,127 @@ function ScriptStructurePanel({
             </Button>
           ))}
         </StructureList>
-        <StructureList title="场景" detail={`${scenes.length} 个场景`}>
-          {scenes.map((scene) => (
-            <Button
-              asChild
-              key={scene.id}
-              variant="ghost"
-              className="h-auto w-full justify-start px-3 py-2"
+        <StructureList
+          title="场景"
+          detail={
+            showScenesByChapter
+              ? `${sceneGroups.length} 个章节 · ${scenes.length} 个场景`
+              : `${scenes.length} 个场景`
+          }
+        >
+          <div className="flex items-center gap-2 px-3 py-2">
+            <Checkbox
+              checked={showScenesByChapter}
+              id="show-scenes-by-chapter"
+              onCheckedChange={(checked) =>
+                setShowScenesByChapter(checked === true)
+              }
+            />
+            <Label
+              className="cursor-pointer text-sm"
+              htmlFor="show-scenes-by-chapter"
             >
-              <Link to={`/workspace/scenes/${scene.id}`}>
-                <span className="grid text-left">
-                  <span>
-                    {scene.id} · {scene.title ?? "未命名场景"}
+              按章节显示
+            </Label>
+          </div>
+          {showScenesByChapter ? (
+            sceneGroups.map((group) => (
+              <details
+                className="group rounded-md border bg-background"
+                key={group.chapterIndex}
+              >
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3 py-2">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90" />
+                    <span className="truncate font-medium">
+                      {group.chapterTitle}
+                    </span>
                   </span>
-                  <span className="text-muted-foreground">
-                    {scene.heading.interior_exterior ?? "UNKNOWN"} ·{" "}
-                    {scene.heading.location} · {scene.heading.time}
+                  <span className="shrink-0 text-sm text-muted-foreground">
+                    {group.scenes.length} 个场景
                   </span>
-                </span>
-              </Link>
-            </Button>
-          ))}
+                </summary>
+                <div className="space-y-1 border-t p-1">
+                  {group.scenes.length > 0 ? (
+                    group.scenes.map((scene) => (
+                      <SceneLinkButton key={scene.id} scene={scene} />
+                    ))
+                  ) : (
+                    <div className="px-3 py-4 text-sm text-muted-foreground">
+                      暂无场景
+                    </div>
+                  )}
+                </div>
+              </details>
+            ))
+          ) : (
+            scenes.map((scene) => (
+              <SceneLinkButton key={scene.id} scene={scene} />
+            ))
+          )}
         </StructureList>
       </CardContent>
     </>
   );
+}
+
+function SceneLinkButton({
+  scene,
+}: {
+  scene: ScriptDocument["script"]["scenes"][number];
+}) {
+  return (
+    <Button
+      asChild
+      variant="ghost"
+      className="h-auto w-full justify-start px-3 py-2"
+    >
+      <Link to={`/workspace/scenes/${scene.id}`}>
+        <span className="grid min-w-0 text-left">
+          <span className="truncate">
+            {scene.id} · {scene.title ?? "未命名场景"}
+          </span>
+          <span className="truncate text-muted-foreground">
+            {scene.heading.interior_exterior ?? "UNKNOWN"} ·{" "}
+            {scene.heading.location} · {scene.heading.time}
+          </span>
+        </span>
+      </Link>
+    </Button>
+  );
+}
+
+function groupScenesByChapter({
+  chapterIndexes,
+  chapters,
+  scenes,
+}: {
+  chapterIndexes: number[];
+  chapters: NovelChapter[];
+  scenes: ScriptDocument["script"]["scenes"];
+}) {
+  const chapterIndexSet = new Set(chapterIndexes);
+  for (const scene of scenes) {
+    for (const chapterIndex of scene.source_chapters) {
+      chapterIndexSet.add(chapterIndex);
+    }
+  }
+
+  return [...chapterIndexSet]
+    .sort((first, second) => first - second)
+    .map((chapterIndex) => {
+      const chapter = chapters.find((item) => item.index === chapterIndex);
+
+      return {
+        chapterIndex,
+        chapterTitle: chapter
+          ? formatNovelChapterTitle(chapter)
+          : `第 ${chapterIndex} 章`,
+        scenes: scenes.filter((scene) =>
+          scene.source_chapters.includes(chapterIndex),
+        ),
+      };
+    });
 }
 
 function FullScript({ scriptDocument }: { scriptDocument: ScriptDocument }) {
