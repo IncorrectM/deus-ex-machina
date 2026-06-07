@@ -1,12 +1,28 @@
 import type { Route } from "./+types/character";
-import { useOutletContext } from "react-router";
+import { Merge } from "lucide-react";
+import { useState } from "react";
+import { useNavigate, useOutletContext } from "react-router";
 
 import { formatCharacterRole } from "~/lib/script-display";
 import type { WorkspaceOutletContext } from "~/routes/workspace";
+import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "~/components/ui/dialog";
+import { Label } from "~/components/ui/label";
 
 export default function CharacterInspector({ params }: Route.ComponentProps) {
-  const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
+  const navigate = useNavigate();
+  const { mergeScriptCharacters, scriptDocument } =
+    useOutletContext<WorkspaceOutletContext>();
+  const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
+  const [mergeTargetId, setMergeTargetId] = useState("");
   if (!scriptDocument) {
     return <EmptyInspector title="角色信息" />;
   }
@@ -16,14 +32,101 @@ export default function CharacterInspector({ params }: Route.ComponentProps) {
       (item) => item.id === params.characterId,
     ) ?? scriptDocument.script.characters[0];
 
+  if (!character) {
+    return <EmptyInspector title="角色信息" />;
+  }
+
+  const mergeTargetCandidates = scriptDocument.script.characters.filter(
+    (item) => item.id !== character.id,
+  );
+  const selectedMergeTargetId =
+    mergeTargetId &&
+    mergeTargetCandidates.some((candidate) => candidate.id === mergeTargetId)
+      ? mergeTargetId
+      : (mergeTargetCandidates[0]?.id ?? "");
+
+  function confirmMerge() {
+    if (!selectedMergeTargetId) {
+      return;
+    }
+
+    mergeScriptCharacters(character.id, selectedMergeTargetId);
+    setMergeDialogOpen(false);
+    navigate(`/workspace/characters/${selectedMergeTargetId}`);
+  }
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle>角色信息</CardTitle>
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle>角色信息</CardTitle>
+          <Dialog
+            open={mergeDialogOpen}
+            onOpenChange={(open) => {
+              setMergeDialogOpen(open);
+              if (open) {
+                setMergeTargetId(selectedMergeTargetId);
+              }
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button
+                disabled={mergeTargetCandidates.length === 0}
+                variant="outline"
+              >
+                <Merge className="size-4" />
+                合并
+              </Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>合并角色</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3">
+                <div className="rounded-md border p-3 text-muted-foreground">
+                  将 {character.id} · {character.name} 合并到：
+                </div>
+                <Label className="grid gap-2">
+                  <span>目标角色</span>
+                  <select
+                    className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+                    value={selectedMergeTargetId}
+                    onChange={(event) => setMergeTargetId(event.target.value)}
+                  >
+                    {mergeTargetCandidates.map((target) => (
+                      <option key={target.id} value={target.id}>
+                        {target.id} · {target.name}
+                      </option>
+                    ))}
+                  </select>
+                </Label>
+              </div>
+              <DialogFooter>
+                <Button onClick={confirmMerge} disabled={!selectedMergeTargetId}>
+                  确定
+                </Button>
+                <Button
+                  onClick={() => setMergeDialogOpen(false)}
+                  variant="secondary"
+                >
+                  取消
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         <Field label="id" value={character.id} />
         <Field label="角色名" value={character.name} />
+        <Field
+          label="别名"
+          value={
+            character.aliases
+              ?.map((alias) => `${alias.id} · ${alias.name}`)
+              .join(" / ") ?? "-"
+          }
+        />
         <Field label="角色类型" value={formatCharacterRole(character.role)} />
         <Field label="描述" value={character.description ?? "-"} />
         <Field

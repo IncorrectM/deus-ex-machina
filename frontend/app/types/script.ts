@@ -59,6 +59,20 @@ export const ScriptCharacterSchema = z
       .regex(/^C[0-9]{3}$/)
       .describe("Unique character identifier."),
     name: z.string().min(1).describe("Character name."),
+    aliases: z
+      .array(
+        z
+          .object({
+            id: z
+              .string()
+              .regex(/^C[0-9]{3}$/)
+              .describe("Original character ID before merging."),
+            name: z.string().min(1).describe("Alias name before merging."),
+          })
+          .strict(),
+      )
+      .optional()
+      .describe("Merged character aliases."),
     role: CharacterRoleSchema.optional().describe(
       "Narrative role of the character.",
     ),

@@ -111,6 +111,29 @@
           "description": "Character name.",
           "minLength": 1
         },
+        "aliases": {
+          "type": "array",
+          "description": "Merged character aliases.",
+          "items": {
+            "type": "object",
+            "description": "Merged character alias.",
+            "required": ["id", "name"],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "Original character ID before merging.",
+                "pattern": "^C[0-9]{3}$",
+                "examples": ["C001"]
+              },
+              "name": {
+                "type": "string",
+                "description": "Alias name before merging.",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "role": {
           "type": "string",
           "description": "Narrative role of the character.",

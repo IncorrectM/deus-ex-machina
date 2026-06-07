@@ -45,6 +45,7 @@ import type {
   ChapterScriptGenerationBundle,
   ScriptDocument,
   ScriptMetadata,
+  ScriptCharacter,
 } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import {
@@ -92,6 +93,10 @@ export type WorkspaceOutletContext = {
     metadataPatch: Partial<Omit<ScriptMetadata, "source_chapters">>,
   ) => void;
   updateScriptScenes: (scenes: ScriptDocument["script"]["scenes"]) => void;
+  mergeScriptCharacters: (
+    sourceCharacterId: string,
+    targetCharacterId: string,
+  ) => void;
 };
 
 export type ChapterSceneSummaryStatus =
@@ -285,6 +290,77 @@ export default function Workspace() {
         script: {
           ...currentDocument.script,
           scenes: mergeScriptScenes(currentDocument.script.scenes, scenes),
+        },
+      };
+
+      void saveScriptDocument(nextDocument);
+      return nextDocument;
+    });
+  }
+
+  function handleMergeScriptCharacters(
+    sourceCharacterId: string,
+    targetCharacterId: string,
+  ) {
+    setScriptDocument((currentDocument) => {
+      if (!currentDocument || sourceCharacterId === targetCharacterId) {
+        return currentDocument;
+      }
+
+      const sourceCharacter = currentDocument.script.characters.find(
+        (character) => character.id === sourceCharacterId,
+      );
+      const targetCharacter = currentDocument.script.characters.find(
+        (character) => character.id === targetCharacterId,
+      );
+
+      if (!sourceCharacter || !targetCharacter) {
+        return currentDocument;
+      }
+
+      const nextCharacters = currentDocument.script.characters
+        .filter((character) => character.id !== sourceCharacterId)
+        .map((character) =>
+          character.id === targetCharacterId
+            ? {
+                ...character,
+                aliases: mergeCharacterAliases(targetCharacter, sourceCharacter),
+              }
+            : character,
+        );
+      const nextScenes = currentDocument.script.scenes.map((scene) => ({
+        ...scene,
+        characters_present: uniqueStrings(
+          scene.characters_present.map((characterId) =>
+            characterId === sourceCharacterId ? targetCharacterId : characterId,
+          ),
+        ),
+        dialogue: scene.dialogue?.map((line) =>
+          isSourceCharacterReference(line, sourceCharacter)
+            ? {
+                ...line,
+                character: targetCharacter.name,
+                character_id: targetCharacterId,
+              }
+            : line,
+        ),
+        timeline: scene.timeline.map((item) =>
+          item.type === "dialogue" &&
+          isSourceCharacterReference(item, sourceCharacter)
+            ? {
+                ...item,
+                character: targetCharacter.name,
+                character_id: targetCharacterId,
+              }
+            : item,
+        ),
+      }));
+      const nextDocument = {
+        ...currentDocument,
+        script: {
+          ...currentDocument.script,
+          characters: nextCharacters,
+          scenes: nextScenes,
         },
       };
 
@@ -589,6 +665,7 @@ export default function Workspace() {
                 updateChapterContent: handleUpdateChapterContent,
                 updateScriptMetadata: handleUpdateScriptMetadata,
                 updateScriptScenes: handleUpdateScriptScenes,
+                mergeScriptCharacters: handleMergeScriptCharacters,
               } satisfies WorkspaceOutletContext
             }
           />
@@ -854,6 +931,55 @@ function mergeScriptScenes(
   return currentScenes.map((scene) => nextSceneMap.get(scene.id) ?? scene);
 }
 
+function formatCharacterAliases(character: ScriptCharacter) {
+  return character.aliases
+    ?.map((alias) => `${alias.id} ${alias.name}`)
+    .join(", ");
+}
+
+function mergeCharacterAliases(
+  targetCharacter: ScriptCharacter,
+  sourceCharacter: ScriptCharacter,
+) {
+  const aliases = [
+    ...(targetCharacter.aliases ?? []),
+    {
+      id: sourceCharacter.id,
+      name: sourceCharacter.name,
+    },
+    ...(sourceCharacter.aliases ?? []),
+  ];
+  const aliasMap = new Map<string, (typeof aliases)[number]>();
+
+  for (const alias of aliases) {
+    if (alias.id !== targetCharacter.id) {
+      aliasMap.set(`${alias.id}:${alias.name}`, alias);
+    }
+  }
+
+  return [...aliasMap.values()];
+}
+
+function uniqueStrings(values: string[]) {
+  return [...new Set(values)];
+}
+
+function isSourceCharacterReference(
+  value: { character: string; character_id?: string },
+  sourceCharacter: ScriptCharacter,
+) {
+  if (value.character_id === sourceCharacter.id) {
+    return true;
+  }
+
+  const sourceNames = new Set([
+    sourceCharacter.name,
+    ...(sourceCharacter.aliases?.map((alias) => alias.name) ?? []),
+  ]);
+
+  return sourceNames.has(value.character);
+}
+
 function mergeChapterSceneSummary(
   summaries: ChapterSceneSummaryList[],
   nextSummary: ChapterSceneSummaryList,
@@ -977,6 +1103,9 @@ function ScriptStructurePanel({
                   </span>
                   <span className="text-muted-foreground">
                     {formatCharacterRole(character.role)}
+                    {character.aliases?.length
+                      ? ` · aliases: ${formatCharacterAliases(character)}`
+                      : ""}
                     {character.first_appearance
                       ? ` · first_appearance: ${character.first_appearance}`
                       : ""}
