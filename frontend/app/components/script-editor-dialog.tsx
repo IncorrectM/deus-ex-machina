@@ -13,6 +13,10 @@ import {
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
 import { Textarea } from "~/components/ui/textarea";
+import {
+  formatNovelChapterTitle,
+  type NovelChapter,
+} from "~/lib/novel/chapter-splitter";
 import type {
   SceneTimelineDialogue,
   SceneTimelineItem,
@@ -32,8 +36,15 @@ const TRANSITION_OPTIONS = [
   "NONE",
 ];
 
+type SceneEditorGroup = {
+  key: string;
+  scenes: ScriptScene[];
+  title: string;
+};
+
 export function ScriptEditorDialog({
   characters,
+  chapters,
   defaultSceneOpen = true,
   editableTitle = false,
   onSaveTitle,
@@ -43,6 +54,7 @@ export function ScriptEditorDialog({
   triggerLabel,
 }: {
   characters: ScriptCharacter[];
+  chapters?: NovelChapter[];
   defaultSceneOpen?: boolean;
   editableTitle?: boolean;
   onSaveTitle?: (title: string) => void;
@@ -57,13 +69,33 @@ export function ScriptEditorDialog({
   const [expandedSceneId, setExpandedSceneId] = useState<string | null>(
     defaultSceneOpen ? (scenes[0]?.id ?? null) : null,
   );
+  const sceneGroups = groupScenesByChapter(draftScenes, chapters);
+  const showChapterSections = Boolean(
+    chapters?.length && draftScenes.length > 1,
+  );
+  const [expandedChapterKey, setExpandedChapterKey] = useState<string | null>(
+    showChapterSections && defaultSceneOpen
+      ? (sceneGroups[0]?.key ?? null)
+      : null,
+  );
 
   function openEditor(nextOpen: boolean) {
     setOpen(nextOpen);
     if (nextOpen) {
-      setDraftTitle(title);
-      setDraftScenes(cloneScenes(scenes));
+      const nextDraftScenes = cloneScenes(scenes);
+      const nextSceneGroups = groupScenesByChapter(nextDraftScenes, chapters);
+      const shouldShowChapterSections = Boolean(
+        chapters?.length && nextDraftScenes.length > 1,
+      );
+
       setExpandedSceneId(defaultSceneOpen ? (scenes[0]?.id ?? null) : null);
+      setDraftTitle(title);
+      setDraftScenes(nextDraftScenes);
+      setExpandedChapterKey(
+        shouldShowChapterSections && defaultSceneOpen
+          ? (nextSceneGroups[0]?.key ?? null)
+          : null,
+      );
     }
   }
 
@@ -84,6 +116,11 @@ export function ScriptEditorDialog({
     }
     onSaveScenes(draftScenes.map(normalizeScene));
     setOpen(false);
+  }
+
+  function selectScene(sceneId: string) {
+    setExpandedSceneId(sceneId);
+    setExpandedChapterKey(findSceneGroupKey(sceneGroups, sceneId));
   }
 
   return (
@@ -108,27 +145,67 @@ export function ScriptEditorDialog({
                   onChange={setDraftTitle}
                 />
               ) : null}
-              {draftScenes.map((scene) => (
-                <SceneEditor
-                  characters={characters}
-                  key={scene.id}
-                  onChange={(updater) => updateScene(scene.id, updater)}
-                  onToggle={() =>
-                    setExpandedSceneId((currentSceneId) =>
-                      currentSceneId === scene.id ? null : scene.id,
-                    )
-                  }
-                  open={expandedSceneId === scene.id}
-                  scene={scene}
-                />
-              ))}
+              {showChapterSections
+                ? sceneGroups.map((group) => (
+                    <section
+                      className="space-y-2 rounded-md border bg-muted/20 p-2"
+                      key={group.key}
+                    >
+                      <button
+                        className={`w-full rounded-sm px-2 py-1 text-left text-sm font-medium ${
+                          expandedChapterKey === group.key ? "bg-muted" : ""
+                        }`}
+                        onClick={() =>
+                          setExpandedChapterKey((currentKey) =>
+                            currentKey === group.key ? null : group.key,
+                          )
+                        }
+                        type="button"
+                      >
+                        {group.title}
+                      </button>
+                      {expandedChapterKey === group.key
+                        ? group.scenes.map((scene) => (
+                            <SceneEditor
+                              characters={characters}
+                              key={scene.id}
+                              onChange={(updater) =>
+                                updateScene(scene.id, updater)
+                              }
+                              onToggle={() =>
+                                setExpandedSceneId((currentSceneId) =>
+                                  currentSceneId === scene.id ? null : scene.id,
+                                )
+                              }
+                              open={expandedSceneId === scene.id}
+                              scene={scene}
+                            />
+                          ))
+                        : null}
+                    </section>
+                  ))
+                : draftScenes.map((scene) => (
+                    <SceneEditor
+                      characters={characters}
+                      key={scene.id}
+                      onChange={(updater) => updateScene(scene.id, updater)}
+                      onToggle={() =>
+                        setExpandedSceneId((currentSceneId) =>
+                          currentSceneId === scene.id ? null : scene.id,
+                        )
+                      }
+                      open={expandedSceneId === scene.id}
+                      scene={scene}
+                    />
+                  ))}
             </div>
           </div>
           <div className="min-h-0 overflow-auto rounded-md border bg-background px-8 py-6">
             <ScriptPreview
               expandedSceneId={expandedSceneId}
-              onSelectScene={setExpandedSceneId}
-              scenes={draftScenes}
+              onSelectScene={selectScene}
+              sceneGroups={sceneGroups}
+              showChapterSections={showChapterSections}
               title={draftTitle}
             />
           </div>
@@ -147,17 +224,24 @@ export function ScriptEditorDialog({
 function ScriptPreview({
   expandedSceneId,
   onSelectScene,
-  scenes,
+  sceneGroups,
+  showChapterSections,
   title,
 }: {
   expandedSceneId: string | null;
   onSelectScene: (sceneId: string) => void;
-  scenes: ScriptScene[];
+  sceneGroups: SceneEditorGroup[];
+  showChapterSections: boolean;
   title: string;
 }) {
+  const sceneCount = sceneGroups.reduce(
+    (count, group) => count + group.scenes.length,
+    0,
+  );
+
   return (
     <article className="mx-auto max-w-3xl font-mono text-sm leading-7">
-      {scenes.length > 1 ? (
+      {sceneCount > 1 ? (
         <section className="mb-10 flex min-h-64 flex-col items-center justify-center text-center">
           <h1 className="text-lg font-semibold uppercase tracking-normal">
             {title}
@@ -166,31 +250,22 @@ function ScriptPreview({
       ) : null}
 
       <div className="space-y-10">
-        {scenes.length > 0 ? (
-          scenes.map((scene) => (
-            <section
-              key={scene.id}
-              className={`space-y-5 rounded-md px-3 py-2 transition-colors ${
-                expandedSceneId === scene.id
-                  ? "bg-muted/60"
-                  : "hover:bg-muted/40"
-              }`}
-              onClick={() => onSelectScene(scene.id)}
-            >
-              <h2 className="font-semibold uppercase tracking-normal">
-                {scene.heading.interior_exterior ?? "UNKNOWN"}.{" "}
-                {scene.heading.location || "未明确地点"} -{" "}
-                {scene.heading.time || "未明确时间"}
-              </h2>
-              {scene.title ? (
-                <p className="text-muted-foreground">{scene.title}</p>
+        {sceneCount > 0 ? (
+          sceneGroups.map((group) => (
+            <section className="space-y-6" key={group.key}>
+              {showChapterSections ? (
+                <h2 className="border-b pb-2 text-center text-sm font-semibold tracking-normal">
+                  {group.title}
+                </h2>
               ) : null}
-              <PreviewTimeline items={scene.timeline} />
-              {scene.transition && scene.transition !== "NONE" ? (
-                <p className="text-right font-semibold uppercase tracking-normal">
-                  {scene.transition}.
-                </p>
-              ) : null}
+              {group.scenes.map((scene) => (
+                <PreviewScene
+                  expandedSceneId={expandedSceneId}
+                  key={scene.id}
+                  onSelectScene={onSelectScene}
+                  scene={scene}
+                />
+              ))}
             </section>
           ))
         ) : (
@@ -198,6 +273,40 @@ function ScriptPreview({
         )}
       </div>
     </article>
+  );
+}
+
+function PreviewScene({
+  expandedSceneId,
+  onSelectScene,
+  scene,
+}: {
+  expandedSceneId: string | null;
+  onSelectScene: (sceneId: string) => void;
+  scene: ScriptScene;
+}) {
+  return (
+    <section
+      className={`space-y-5 rounded-md px-3 py-2 transition-colors ${
+        expandedSceneId === scene.id ? "bg-muted/60" : "hover:bg-muted/40"
+      }`}
+      onClick={() => onSelectScene(scene.id)}
+    >
+      <h3 className="font-semibold uppercase tracking-normal">
+        {scene.heading.interior_exterior ?? "UNKNOWN"}.{" "}
+        {scene.heading.location || "未明确地点"} -{" "}
+        {scene.heading.time || "未明确时间"}
+      </h3>
+      {scene.title ? (
+        <p className="text-muted-foreground">{scene.title}</p>
+      ) : null}
+      <PreviewTimeline items={scene.timeline} />
+      {scene.transition && scene.transition !== "NONE" ? (
+        <p className="text-right font-semibold uppercase tracking-normal">
+          {scene.transition}.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -636,4 +745,52 @@ function cloneScenes(scenes: ScriptScene[]) {
     dialogue: scene.dialogue?.map((item) => ({ ...item })),
     timeline: scene.timeline.map((item) => ({ ...item })),
   }));
+}
+
+function groupScenesByChapter(
+  scenes: ScriptScene[],
+  chapters: NovelChapter[] | undefined,
+): SceneEditorGroup[] {
+  if (!chapters?.length) {
+    return [
+      {
+        key: "all",
+        scenes,
+        title: "剧本",
+      },
+    ];
+  }
+
+  const chapterMap = new Map(
+    chapters.map((chapter) => [chapter.index, chapter]),
+  );
+  const groupMap = new Map<number, ScriptScene[]>();
+
+  for (const scene of scenes) {
+    const chapterIndex = scene.source_chapters[0] ?? 0;
+    groupMap.set(chapterIndex, [...(groupMap.get(chapterIndex) ?? []), scene]);
+  }
+
+  return [...groupMap.entries()]
+    .sort(([firstIndex], [secondIndex]) => firstIndex - secondIndex)
+    .map(([chapterIndex, groupScenes]) => {
+      const chapter = chapterMap.get(chapterIndex);
+
+      return {
+        key: String(chapterIndex),
+        scenes: groupScenes,
+        title: chapter
+          ? formatNovelChapterTitle(chapter)
+          : chapterIndex > 0
+            ? `第 ${chapterIndex} 章`
+            : "未分章",
+      };
+    });
+}
+
+function findSceneGroupKey(groups: SceneEditorGroup[], sceneId: string) {
+  return (
+    groups.find((group) => group.scenes.some((scene) => scene.id === sceneId))
+      ?.key ?? null
+  );
 }

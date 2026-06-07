@@ -945,6 +945,7 @@ function ScriptStructurePanel({
           <CardTitle>{metadata.title}</CardTitle>
           <ScriptEditorDialog
             characters={characters}
+            chapters={chapters}
             defaultSceneOpen={false}
             editableTitle
             onSaveScenes={onSaveScenes}
