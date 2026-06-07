@@ -25,6 +25,7 @@ import type {
 export async function generateChapterScriptPatches({
   chapterSceneSummaries,
   chapters,
+  existingBundles = [],
   onChapterComplete,
   onChapterStart,
   onChapterStatus,
@@ -33,6 +34,7 @@ export async function generateChapterScriptPatches({
 }: {
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapters: NovelChapter[];
+  existingBundles?: ChapterScriptGenerationBundle[];
   onChapterComplete?: (
     chapter: NovelChapter,
     bundle: ChapterScriptGenerationBundle,
@@ -46,9 +48,23 @@ export async function generateChapterScriptPatches({
   retryCount?: number;
 }) {
   const bundles: ChapterScriptGenerationBundle[] = [];
-  const memoryBundles: ChapterMemoryBundle[] = [];
+  const selectedChapterIndexes = new Set(
+    chapters.map((chapter) => chapter.index),
+  );
+  const existingContextBundles = existingBundles
+    .filter(
+      (bundle) =>
+        !selectedChapterIndexes.has(bundle.chapterScriptPatch.chapterIndex),
+    )
+    .sort(
+      (first, second) =>
+        first.chapterScriptPatch.chapterIndex -
+        second.chapterScriptPatch.chapterIndex,
+    );
+  const generatedMemoryBundles: ChapterMemoryBundle[] = [];
   const scriptJobs: Array<{
     chapter: NovelChapter;
+    memoryBundle: ChapterMemoryBundle;
     promise: Promise<
       | { chapterScriptPatch: ChapterScriptPatch }
       | { error: unknown }
@@ -69,7 +85,11 @@ export async function generateChapterScriptPatches({
     const memoryBundle = await generateChapterMemoryBundleWithRetry(
       {
         chapter,
-        previousMemoryBundles: memoryBundles,
+        previousMemoryBundles: buildPreviousMemoryBundles({
+          chapterIndex: chapter.index,
+          existingContextBundles,
+          generatedMemoryBundles,
+        }),
         previousSummaries,
         sceneSummary,
         onChapterStatus,
@@ -77,7 +97,7 @@ export async function generateChapterScriptPatches({
       retryCount,
     );
 
-    memoryBundles.push(memoryBundle);
+    generatedMemoryBundles.push(memoryBundle);
 
     onChapterStatus?.(chapter, "updating-memory");
     await waitForLoadingOverlayPaint();
@@ -85,7 +105,13 @@ export async function generateChapterScriptPatches({
     const scriptPromise = generateChapterScriptPatchWithRetry(
       {
         chapter,
-        memoryContext: buildMemoryContext(memoryBundles),
+        memoryContext: buildMemoryContext(
+          buildPreviousMemoryBundles({
+            chapterIndex: chapter.index + 1,
+            existingContextBundles,
+            generatedMemoryBundles,
+          }),
+        ),
         previousSummaries,
         sceneSummary,
         onChapterStatus,
@@ -95,12 +121,13 @@ export async function generateChapterScriptPatches({
 
     scriptJobs.push({
       chapter,
+      memoryBundle,
       promise: scriptPromise.catch((error) => ({ error })),
     });
   }
 
   for (let index = 0; index < scriptJobs.length; index++) {
-    const { chapter, promise } = scriptJobs[index];
+    const { chapter, memoryBundle, promise } = scriptJobs[index];
     const result = await promise;
 
     if ("error" in result) {
@@ -112,7 +139,7 @@ export async function generateChapterScriptPatches({
     }
 
     const bundle = {
-      ...memoryBundles[index],
+      ...memoryBundle,
       chapterScriptPatch: result.chapterScriptPatch,
     } satisfies ChapterScriptGenerationBundle;
 
@@ -126,12 +153,14 @@ export async function generateChapterScriptPatches({
 export async function generateLongNovelScriptStructure({
   chapterSceneSummaries,
   chapters,
+  existingBundles,
   onChapterComplete,
   onChapterStart,
   onChapterStatus,
 }: {
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapters: NovelChapter[];
+  existingBundles?: ChapterScriptGenerationBundle[];
   onChapterComplete?: (
     chapter: NovelChapter,
     bundle: ChapterScriptGenerationBundle,
@@ -149,6 +178,7 @@ export async function generateLongNovelScriptStructure({
   const bundles = await generateChapterScriptPatches({
     chapterSceneSummaries,
     chapters,
+    existingBundles,
     onChapterComplete,
     onChapterStart,
     onChapterStatus,
@@ -272,6 +302,23 @@ function buildMemoryContext(previousBundles: ChapterMemoryBundle[]) {
     globalMemoryPatch: bundle.globalMemoryPatch,
     arcMemoryPatches: bundle.arcMemoryPatches,
   }));
+}
+
+function buildPreviousMemoryBundles({
+  chapterIndex,
+  existingContextBundles,
+  generatedMemoryBundles,
+}: {
+  chapterIndex: number;
+  existingContextBundles: ChapterScriptGenerationBundle[];
+  generatedMemoryBundles: ChapterMemoryBundle[];
+}) {
+  return [...existingContextBundles, ...generatedMemoryBundles]
+    .filter((bundle) => bundle.chapterSummary.chapterIndex < chapterIndex)
+    .sort(
+      (first, second) =>
+        first.chapterSummary.chapterIndex - second.chapterSummary.chapterIndex,
+    );
 }
 
 export type ChapterGenerationStatus =

@@ -25,6 +25,7 @@ import {
   saveScriptDocument,
   saveScriptMergeIndex,
 } from "~/lib/script-workflow";
+import { mergeChapterScriptPatchesToDocument } from "~/lib/script-patch-workflow";
 import {
   formatChapterRanges,
   formatCharacterRole,
@@ -362,10 +363,10 @@ export default function Workspace() {
     );
 
     try {
-      const { bundles, mergeIndex, scriptDocument: nextScriptDocument } =
-        await generateLongNovelScriptStructure({
+      const { bundles } = await generateLongNovelScriptStructure({
         chapterSceneSummaries,
         chapters: selectedChapters,
+        existingBundles: chapterScriptBundles,
         onChapterComplete: (chapter) => {
           setScriptGenerationItems((items) =>
             updateLoadingItemStatus(items, chapter.index, "done"),
@@ -387,6 +388,17 @@ export default function Workspace() {
         chapterScriptBundles,
         bundles,
       );
+      const generatedChapterIndexes = new Set(
+        nextBundles.map((bundle) => bundle.chapterScriptPatch.chapterIndex),
+      );
+      const generatedChapters = chapters.filter((chapter) =>
+        generatedChapterIndexes.has(chapter.index),
+      );
+      const { mergeIndex, scriptDocument: nextScriptDocument } =
+        mergeChapterScriptPatchesToDocument({
+          bundles: nextBundles,
+          chapters: generatedChapters,
+        });
 
       setScriptDocument(nextScriptDocument);
       setChapterScriptBundles(nextBundles);
