@@ -86,9 +86,9 @@ export default function UploadDialog() {
               }
               type="file"
             />
-            <FieldDescription>
+            {/* <FieldDescription>
               选择文本文件后会按章节标题拆分，文件名会自动作为原小说标题。
-            </FieldDescription>
+            </FieldDescription> */}
           </Field>
 
           {error ? <p className="text-destructive">{error}</p> : null}
