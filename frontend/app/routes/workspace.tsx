@@ -93,6 +93,10 @@ export type WorkspaceOutletContext = {
     metadataPatch: Partial<Omit<ScriptMetadata, "source_chapters">>,
   ) => void;
   updateScriptScenes: (scenes: ScriptDocument["script"]["scenes"]) => void;
+  updateScriptCharacter: (
+    characterId: string,
+    characterPatch: Partial<ScriptCharacter>,
+  ) => void;
   mergeScriptCharacters: (
     sourceCharacterId: string,
     targetCharacterId: string,
@@ -290,6 +294,32 @@ export default function Workspace() {
         script: {
           ...currentDocument.script,
           scenes: mergeScriptScenes(currentDocument.script.scenes, scenes),
+        },
+      };
+
+      void saveScriptDocument(nextDocument);
+      return nextDocument;
+    });
+  }
+
+  function handleUpdateScriptCharacter(
+    characterId: string,
+    characterPatch: Partial<ScriptCharacter>,
+  ) {
+    setScriptDocument((currentDocument) => {
+      if (!currentDocument) {
+        return currentDocument;
+      }
+
+      const nextDocument = {
+        ...currentDocument,
+        script: {
+          ...currentDocument.script,
+          characters: currentDocument.script.characters.map((character) =>
+            character.id === characterId
+              ? { ...character, ...characterPatch }
+              : character,
+          ),
         },
       };
 
@@ -665,6 +695,7 @@ export default function Workspace() {
                 updateChapterContent: handleUpdateChapterContent,
                 updateScriptMetadata: handleUpdateScriptMetadata,
                 updateScriptScenes: handleUpdateScriptScenes,
+                updateScriptCharacter: handleUpdateScriptCharacter,
                 mergeScriptCharacters: handleMergeScriptCharacters,
               } satisfies WorkspaceOutletContext
             }

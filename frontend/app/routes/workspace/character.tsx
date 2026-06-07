@@ -5,6 +5,7 @@ import { useNavigate, useOutletContext } from "react-router";
 
 import { formatCharacterRole } from "~/lib/script-display";
 import type { WorkspaceOutletContext } from "~/routes/workspace";
+import type { CharacterRole } from "~/types/script";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
@@ -19,7 +20,7 @@ import { Label } from "~/components/ui/label";
 
 export default function CharacterInspector({ params }: Route.ComponentProps) {
   const navigate = useNavigate();
-  const { mergeScriptCharacters, scriptDocument } =
+  const { mergeScriptCharacters, scriptDocument, updateScriptCharacter } =
     useOutletContext<WorkspaceOutletContext>();
   const [mergeDialogOpen, setMergeDialogOpen] = useState(false);
   const [mergeTargetId, setMergeTargetId] = useState("");
@@ -127,7 +128,10 @@ export default function CharacterInspector({ params }: Route.ComponentProps) {
               .join(" / ") ?? "-"
           }
         />
-        <Field label="角色类型" value={formatCharacterRole(character.role)} />
+        <RoleField
+          value={character.role ?? "unknown"}
+          onChange={(role) => updateScriptCharacter(character.id, { role })}
+        />
         <Field label="描述" value={character.description ?? "-"} />
         <Field
           label="首次出场"
@@ -135,6 +139,39 @@ export default function CharacterInspector({ params }: Route.ComponentProps) {
         />
       </CardContent>
     </Card>
+  );
+}
+
+const CHARACTER_ROLE_OPTIONS: CharacterRole[] = [
+  "protagonist",
+  "antagonist",
+  "supporting",
+  "minor",
+  "unknown",
+];
+
+function RoleField({
+  onChange,
+  value,
+}: {
+  onChange: (role: CharacterRole) => void;
+  value: CharacterRole;
+}) {
+  return (
+    <Label className="grid gap-2 rounded-md border p-3">
+      <span className="text-muted-foreground">角色类型</span>
+      <select
+        className="h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+        value={value}
+        onChange={(event) => onChange(event.target.value as CharacterRole)}
+      >
+        {CHARACTER_ROLE_OPTIONS.map((role) => (
+          <option key={role} value={role}>
+            {formatCharacterRole(role)}
+          </option>
+        ))}
+      </select>
+    </Label>
   );
 }
 
