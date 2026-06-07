@@ -5,7 +5,6 @@ import {
   Download,
   Merge,
   RefreshCcw,
-  ScrollText,
   WandSparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -70,6 +69,7 @@ import {
   type LoadingOverlayItem,
 } from "~/components/loading-overlay";
 import { Tooltip, TooltipContent, TooltipTrigger } from "~/components/ui/tooltip";
+import { ScriptEditorDialog } from "~/components/script-editor-dialog";
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: "工作台 | Deus Ex Machina" }];
@@ -91,6 +91,7 @@ export type WorkspaceOutletContext = {
   updateScriptMetadata: (
     metadataPatch: Partial<Omit<ScriptMetadata, "source_chapters">>,
   ) => void;
+  updateScriptScenes: (scenes: ScriptDocument["script"]["scenes"]) => void;
 };
 
 export type ChapterSceneSummaryStatus =
@@ -263,6 +264,27 @@ export default function Workspace() {
             ...currentDocument.script.metadata,
             ...metadataPatch,
           },
+        },
+      };
+
+      void saveScriptDocument(nextDocument);
+      return nextDocument;
+    });
+  }
+
+  function handleUpdateScriptScenes(
+    scenes: ScriptDocument["script"]["scenes"],
+  ) {
+    setScriptDocument((currentDocument) => {
+      if (!currentDocument) {
+        return currentDocument;
+      }
+
+      const nextDocument = {
+        ...currentDocument,
+        script: {
+          ...currentDocument.script,
+          scenes: mergeScriptScenes(currentDocument.script.scenes, scenes),
         },
       };
 
@@ -535,6 +557,7 @@ export default function Workspace() {
           {scriptDocument ? (
             <ScriptStructurePanel
               chapters={chapters}
+              onSaveScenes={handleUpdateScriptScenes}
               scriptDocument={scriptDocument}
             />
           ) : (
@@ -564,6 +587,7 @@ export default function Workspace() {
                 splitChapter: handleSplitChapter,
                 updateChapterContent: handleUpdateChapterContent,
                 updateScriptMetadata: handleUpdateScriptMetadata,
+                updateScriptScenes: handleUpdateScriptScenes,
               } satisfies WorkspaceOutletContext
             }
           />
@@ -820,6 +844,15 @@ function mergeChapterScriptBundles(
   );
 }
 
+function mergeScriptScenes(
+  currentScenes: ScriptDocument["script"]["scenes"],
+  nextScenes: ScriptDocument["script"]["scenes"],
+) {
+  const nextSceneMap = new Map(nextScenes.map((scene) => [scene.id, scene]));
+
+  return currentScenes.map((scene) => nextSceneMap.get(scene.id) ?? scene);
+}
+
 function mergeChapterSceneSummary(
   summaries: ChapterSceneSummaryList[],
   nextSummary: ChapterSceneSummaryList,
@@ -887,9 +920,11 @@ function WorkspaceOverview({
 
 function ScriptStructurePanel({
   chapters,
+  onSaveScenes,
   scriptDocument,
 }: {
   chapters: NovelChapter[];
+  onSaveScenes: (scenes: ScriptDocument["script"]["scenes"]) => void;
   scriptDocument: ScriptDocument;
 }) {
   const { characters, metadata, scenes } = scriptDocument.script;
@@ -905,22 +940,14 @@ function ScriptStructurePanel({
       <CardHeader>
         <div className="flex items-center justify-between gap-3">
           <CardTitle>{metadata.title}</CardTitle>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button variant="outline">
-                <ScrollText className="size-4" />
-                查看整个剧本
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-5xl">
-              <DialogHeader>
-                <DialogTitle>{metadata.title}</DialogTitle>
-              </DialogHeader>
-              <div className="max-h-[calc(100dvh-9rem)] overflow-auto rounded-md border bg-background px-8 py-6">
-                <FullScript scriptDocument={scriptDocument} />
-              </div>
-            </DialogContent>
-          </Dialog>
+          <ScriptEditorDialog
+            characters={characters}
+            defaultSceneOpen={false}
+            onSaveScenes={onSaveScenes}
+            scenes={scenes}
+            title={metadata.title}
+            triggerLabel="查看整个剧本"
+          />
         </div>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -1074,76 +1101,6 @@ function groupScenesByChapter({
         ),
       };
     });
-}
-
-function FullScript({ scriptDocument }: { scriptDocument: ScriptDocument }) {
-  const { metadata, scenes } = scriptDocument.script;
-
-  return (
-    <article className="mx-auto max-w-3xl font-mono text-sm leading-7">
-      <section className="mb-12 flex min-h-96 flex-col items-center justify-center text-center">
-        <h1 className="text-lg font-semibold uppercase tracking-normal">
-          {metadata.title}
-        </h1>
-        {metadata.source_title ? (
-          <p className="mt-6 text-muted-foreground">
-            改编自《{metadata.source_title}》
-          </p>
-        ) : null}
-      </section>
-
-      <div className="space-y-10">
-        {scenes.map((scene) => (
-          <section key={scene.id} className="space-y-5">
-            <h2 className="font-semibold uppercase tracking-normal">
-              {scene.heading.interior_exterior ?? "UNKNOWN"}.{" "}
-              {scene.heading.location} - {scene.heading.time}
-            </h2>
-            {scene.title ? (
-              <p className="text-muted-foreground">{scene.title}</p>
-            ) : null}
-            <ScriptTimeline items={scene.timeline} />
-            {scene.transition && scene.transition !== "NONE" ? (
-              <p className="text-right font-semibold uppercase tracking-normal">
-                {scene.transition}.
-              </p>
-            ) : null}
-          </section>
-        ))}
-      </div>
-    </article>
-  );
-}
-
-function ScriptTimeline({
-  items,
-}: {
-  items: ScriptDocument["script"]["scenes"][number]["timeline"];
-}) {
-  return (
-    <div className="space-y-5">
-      {items.map((item, index) =>
-        item.type === "action" ? (
-          <p key={`${item.type}-${index}`} className="whitespace-pre-wrap">
-            {item.text}
-          </p>
-        ) : (
-          <div
-            key={`${item.type}-${index}`}
-            className="mx-auto max-w-md text-center"
-          >
-            <div className="font-semibold uppercase tracking-normal">
-              {item.character}
-            </div>
-            {item.parenthetical ? (
-              <div className="text-muted-foreground">({item.parenthetical})</div>
-            ) : null}
-            <div className="whitespace-pre-wrap text-left">{item.line}</div>
-          </div>
-        ),
-      )}
-    </div>
-  );
 }
 
 function EmptyScriptStructure({

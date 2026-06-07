@@ -1,22 +1,15 @@
 import type { Route } from "./+types/scene";
-import { ScrollText } from "lucide-react";
 import { useOutletContext } from "react-router";
 
+import { ScriptEditorDialog } from "~/components/script-editor-dialog";
 import { formatChapterRanges } from "~/lib/script-display";
 import type { WorkspaceOutletContext } from "~/routes/workspace";
-import type { SceneTimelineItem } from "~/types/script";
-import { Button } from "~/components/ui/button";
+import type { ScriptScene } from "~/types/script";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "~/components/ui/dialog";
 
 export default function SceneInspector({ params }: Route.ComponentProps) {
-  const { scriptDocument } = useOutletContext<WorkspaceOutletContext>();
+  const { scriptDocument, updateScriptScenes } =
+    useOutletContext<WorkspaceOutletContext>();
   if (!scriptDocument) {
     return <EmptyInspector title="场景信息" />;
   }
@@ -60,7 +53,11 @@ export default function SceneInspector({ params }: Route.ComponentProps) {
               .join(", ") || "-"
           }
         />
-        <TimelineField items={scene.timeline} />
+        <TimelineField
+          characters={scriptDocument.script.characters}
+          onSaveScenes={updateScriptScenes}
+          scene={scene}
+        />
         <ListField label="动作" items={scene.action} />
         <ListField
           label="对白"
@@ -80,53 +77,29 @@ export default function SceneInspector({ params }: Route.ComponentProps) {
   );
 }
 
-function TimelineField({ items }: { items: SceneTimelineItem[] }) {
+function TimelineField({
+  characters,
+  onSaveScenes,
+  scene,
+}: {
+  characters: NonNullable<
+    WorkspaceOutletContext["scriptDocument"]
+  >["script"]["characters"];
+  onSaveScenes: (scenes: ScriptScene[]) => void;
+  scene: ScriptScene;
+}) {
   return (
     <div className="rounded-md border p-3">
-      <div className="mb-2 text-muted-foreground">时间线 · {items.length}</div>
-      <Dialog>
-        <DialogTrigger asChild>
-          <Button variant="outline">
-            <ScrollText className="size-4" />
-            查看剧本
-          </Button>
-        </DialogTrigger>
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-4xl">
-          <DialogHeader>
-            <DialogTitle>剧本时间线</DialogTitle>
-          </DialogHeader>
-          <div className="max-h-[calc(100dvh-9rem)] overflow-auto rounded-md border bg-background px-6 py-5">
-            <ScriptTimeline items={items} />
-          </div>
-        </DialogContent>
-      </Dialog>
-    </div>
-  );
-}
-
-function ScriptTimeline({ items }: { items: SceneTimelineItem[] }) {
-  return (
-    <div className="mx-auto max-w-2xl space-y-5 font-mono text-sm leading-7">
-      {items.map((item, index) =>
-        item.type === "action" ? (
-          <p key={`${item.type}-${index}`} className="whitespace-pre-wrap">
-            {item.text}
-          </p>
-        ) : (
-          <div
-            key={`${item.type}-${index}`}
-            className="mx-auto max-w-md text-center"
-          >
-            <div className="font-semibold uppercase tracking-normal">
-              {item.character}
-            </div>
-            {item.parenthetical ? (
-              <div className="text-muted-foreground">({item.parenthetical})</div>
-            ) : null}
-            <div className="whitespace-pre-wrap text-left">{item.line}</div>
-          </div>
-        ),
-      )}
+      <div className="mb-2 text-muted-foreground">
+        时间线 · {scene.timeline.length}
+      </div>
+      <ScriptEditorDialog
+        characters={characters}
+        onSaveScenes={onSaveScenes}
+        scenes={[scene]}
+        title={scene.title ?? scene.id}
+        triggerLabel="查看剧本"
+      />
     </div>
   );
 }
