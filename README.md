@@ -4,6 +4,10 @@
 
 当前项目处于原型开发阶段，重点验证从小说正文到剧本结构的端到端工作流。
 
+## 预览视频
+
+百度网盘：https://pan.baidu.com/s/1pCT4qANPnCfKy7wZylFXMw?pwd=bic8 提取码: bic8
+
 ## Schema 设计
 
 Schema 设计请参照 [Novel2Script Schema 设计说明文档](./common/schema/说明.md)
@@ -76,22 +80,6 @@ DEMB_API_MODEL=
 7. 生成成功后，中间栏展示元信息、角色和按章节组织的场景；右侧工作台可查看详情。
 8. 在场景详情或完整剧本弹窗中编辑剧本内容，并通过实时预览检查真实剧本格式。
 9. 通过导出弹窗导出工作区 JSON、ScriptDocument YAML 或剧本文本 TXT。
-
-## 进度
-
-- [x] 初始化前后端项目结构
-- [x] 小说章节拆分
-- [x] 章节改名、合并、手动拆分
-- [x] OpenAI-compatible LLM 调用封装
-- [x] 开发期通用 FastAPI LLM 接口
-- [x] 章节场景速览手动生成
-- [x] 逐章结构化剧本生成和合并
-- [x] 前端剧本结构预览、详情查看和 WYSIWYG 编辑
-- [x] JSON Schema 草案
-- [x] 完整工作区 JSON 导入导出
-- [x] ScriptDocument YAML 和剧本文本导出
-- [x] 细粒度编辑和持久化
-- [x] 更稳定的错误恢复和任务状态管理
 
 ## 仓库结构
 
