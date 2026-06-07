@@ -6,7 +6,13 @@ import { Card, CardContent } from "~/components/ui/card";
 export type LoadingOverlayItem = {
   id: string | number;
   label: string;
-  status: "pending" | "loading" | "done" | "error";
+  status:
+    | "waiting"
+    | "summarizing"
+    | "updating-memory"
+    | "writing-script"
+    | "done"
+    | "error";
 };
 
 export function LoadingOverlay({
@@ -58,7 +64,10 @@ export function LoadingOverlay({
                   <span className="min-w-0 truncate text-left">
                     {item.label}
                   </span>
-                  <StatusIcon status={item.status} />
+                  <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
+                    <span>{formatLoadingStatusLabel(item.status)}</span>
+                    <StatusIcon status={item.status} />
+                  </div>
                 </div>
               ))}
             </div>
@@ -89,9 +98,30 @@ function StatusIcon({ status }: { status: LoadingOverlayItem["status"] }) {
     return <XCircle className="size-4 shrink-0 text-destructive" />;
   }
 
-  if (status === "loading") {
+  if (
+    status === "summarizing" ||
+    status === "updating-memory" ||
+    status === "writing-script"
+  ) {
     return <LoaderCircle className="size-4 shrink-0 animate-spin text-primary" />;
   }
 
   return <Circle className="size-4 shrink-0 text-muted-foreground" />;
+}
+
+function formatLoadingStatusLabel(status: LoadingOverlayItem["status"]) {
+  switch (status) {
+    case "waiting":
+      return "等待中";
+    case "summarizing":
+      return "摘要中";
+    case "updating-memory":
+      return "更新记忆";
+    case "writing-script":
+      return "总结剧本";
+    case "done":
+      return "完成";
+    case "error":
+      return "失败";
+  }
 }
