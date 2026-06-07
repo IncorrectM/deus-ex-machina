@@ -35,6 +35,8 @@ const TRANSITION_OPTIONS = [
 export function ScriptEditorDialog({
   characters,
   defaultSceneOpen = true,
+  editableTitle = false,
+  onSaveTitle,
   onSaveScenes,
   scenes,
   title,
@@ -42,12 +44,15 @@ export function ScriptEditorDialog({
 }: {
   characters: ScriptCharacter[];
   defaultSceneOpen?: boolean;
+  editableTitle?: boolean;
+  onSaveTitle?: (title: string) => void;
   onSaveScenes: (scenes: ScriptScene[]) => void;
   scenes: ScriptScene[];
   title: string;
   triggerLabel: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [draftTitle, setDraftTitle] = useState(title);
   const [draftScenes, setDraftScenes] = useState<ScriptScene[]>(scenes);
   const [expandedSceneId, setExpandedSceneId] = useState<string | null>(
     defaultSceneOpen ? (scenes[0]?.id ?? null) : null,
@@ -56,6 +61,7 @@ export function ScriptEditorDialog({
   function openEditor(nextOpen: boolean) {
     setOpen(nextOpen);
     if (nextOpen) {
+      setDraftTitle(title);
       setDraftScenes(cloneScenes(scenes));
       setExpandedSceneId(defaultSceneOpen ? (scenes[0]?.id ?? null) : null);
     }
@@ -73,6 +79,9 @@ export function ScriptEditorDialog({
   }
 
   function save() {
+    if (onSaveTitle) {
+      onSaveTitle(draftTitle.trim() || title);
+    }
     onSaveScenes(draftScenes.map(normalizeScene));
     setOpen(false);
   }
@@ -87,11 +96,18 @@ export function ScriptEditorDialog({
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-hidden sm:max-w-7xl">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{draftTitle}</DialogTitle>
         </DialogHeader>
         <div className="grid max-h-[calc(100dvh-10rem)] min-h-0 gap-4 lg:grid-cols-[minmax(360px,0.85fr)_minmax(520px,1.25fr)]">
           <div className="min-h-0 overflow-auto rounded-md border bg-background p-3">
             <div className="space-y-4">
+              {editableTitle ? (
+                <TextField
+                  label="剧本标题"
+                  value={draftTitle}
+                  onChange={setDraftTitle}
+                />
+              ) : null}
               {draftScenes.map((scene) => (
                 <SceneEditor
                   characters={characters}
@@ -113,7 +129,7 @@ export function ScriptEditorDialog({
               expandedSceneId={expandedSceneId}
               onSelectScene={setExpandedSceneId}
               scenes={draftScenes}
-              title={title}
+              title={draftTitle}
             />
           </div>
         </div>

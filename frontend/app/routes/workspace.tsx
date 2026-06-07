@@ -558,6 +558,7 @@ export default function Workspace() {
             <ScriptStructurePanel
               chapters={chapters}
               onSaveScenes={handleUpdateScriptScenes}
+              onSaveTitle={(title) => handleUpdateScriptMetadata({ title })}
               scriptDocument={scriptDocument}
             />
           ) : (
@@ -921,10 +922,12 @@ function WorkspaceOverview({
 function ScriptStructurePanel({
   chapters,
   onSaveScenes,
+  onSaveTitle,
   scriptDocument,
 }: {
   chapters: NovelChapter[];
   onSaveScenes: (scenes: ScriptDocument["script"]["scenes"]) => void;
+  onSaveTitle: (title: string) => void;
   scriptDocument: ScriptDocument;
 }) {
   const { characters, metadata, scenes } = scriptDocument.script;
@@ -943,7 +946,9 @@ function ScriptStructurePanel({
           <ScriptEditorDialog
             characters={characters}
             defaultSceneOpen={false}
+            editableTitle
             onSaveScenes={onSaveScenes}
+            onSaveTitle={onSaveTitle}
             scenes={scenes}
             title={metadata.title}
             triggerLabel="查看整个剧本"
