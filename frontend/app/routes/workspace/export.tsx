@@ -8,6 +8,7 @@ import {
   buildExportBaseName,
   downloadJsonFile,
   downloadTextFile,
+  downloadYamlFile,
   formatScriptAsText,
 } from "~/lib/script-export";
 import { loadScriptDocument } from "~/lib/script-workflow";
@@ -75,6 +76,14 @@ export default function ExportDialog() {
     );
   }
 
+  function handleExportScriptYaml() {
+    if (!scriptDocument) {
+      return;
+    }
+
+    downloadYamlFile(`${exportBaseName}.script.yaml`, scriptDocument);
+  }
+
   return (
     <Dialog open>
       <DialogContent showCloseButton={false} className="sm:max-w-xl">
@@ -89,6 +98,14 @@ export default function ExportDialog() {
             onClick={handleExportWorkspaceJson}
             operationIcon={<Download className="size-4" />}
             title="工作区 JSON"
+          />
+          <ExportAction
+            description="导出当前 ScriptDocument，适合给人工或其他工具阅读和处理。"
+            disabled={!canExportScript || isLoading}
+            icon={<FileJson className="size-4" />}
+            onClick={handleExportScriptYaml}
+            operationIcon={<Download className="size-4" />}
+            title="剧本 YAML"
           />
           <ExportAction
             description="导出接近真实剧本阅读格式的纯文本。"

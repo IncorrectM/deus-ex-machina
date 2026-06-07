@@ -1,3 +1,5 @@
+import YAML from "yaml";
+
 import type {
   ScriptDocument,
   SceneTimelineItem,
@@ -5,6 +7,14 @@ import type {
 
 export function downloadJsonFile(filename: string, value: unknown) {
   downloadTextFile(filename, JSON.stringify(value, null, 2), "application/json");
+}
+
+export function downloadYamlFile(filename: string, value: unknown) {
+  downloadTextFile(
+    filename,
+    YAML.stringify(value),
+    "application/yaml;charset=utf-8",
+  );
 }
 
 export function downloadTextFile(
