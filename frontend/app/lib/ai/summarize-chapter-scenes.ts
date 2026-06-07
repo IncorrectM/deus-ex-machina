@@ -1,4 +1,5 @@
 import { callLLM } from "~/lib/ai/call-llm";
+import { getAIRetryCount } from "~/lib/ai/config";
 import {
   buildSceneSummaryPrompt,
   parseSceneSummaryResponse,
@@ -13,7 +14,7 @@ export async function getSceneSummaryWithRetry(
   chapterIndex: number,
   chapterTitle: string,
   chapterContent: string,
-  retryCount = 3,
+  retryCount = getAIRetryCount(),
 ): Promise<ChapterSceneSummaryList> {
   const prompt = buildSceneSummaryPrompt(
     chapterIndex,
@@ -47,7 +48,7 @@ export async function summarizeChapterScenes(
     onChapterError,
     onChapterStart,
     onProgress,
-    retryCount = 3,
+    retryCount = getAIRetryCount(),
   }: {
     concurrency?: number;
     onChapterComplete?: (

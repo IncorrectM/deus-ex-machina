@@ -39,6 +39,7 @@ pnpm run dev
 
 ```env
 VITE_DEMB_BACKEND_URL=http://localhost:8000
+VITE_DEMB_AI_RETRY_COUNT=3
 ```
 
 ## Third-party Dependencies

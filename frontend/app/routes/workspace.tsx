@@ -5,6 +5,7 @@ import {
   Download,
   Merge,
   RefreshCcw,
+  Settings,
   WandSparkles,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -599,6 +600,21 @@ export default function Workspace() {
               <TooltipContent>
                 {isSelectingChapters ? "取消选择" : "选择章节进行合并"}
               </TooltipContent>
+            </Tooltip>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  asChild
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="生成设置"
+                >
+                  <Link to="/workspace/settings">
+                    <Settings className="size-4" />
+                  </Link>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>生成设置</TooltipContent>
             </Tooltip>
           </div>
         </div>

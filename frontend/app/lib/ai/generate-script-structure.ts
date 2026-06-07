@@ -1,4 +1,5 @@
 import { callLLM } from "~/lib/ai/call-llm";
+import { getAIRetryCount } from "~/lib/ai/config";
 import {
   buildScriptStructurePrompt,
   parseScriptStructureResponse,
@@ -14,7 +15,7 @@ export async function generateScriptStructureWithRetry(
     chapterSceneSummaries: ChapterSceneSummaryList[];
     chapters: NovelChapter[];
   },
-  retryCount = 2,
+  retryCount = getAIRetryCount(),
 ): Promise<ScriptDocument> {
   const prompt = buildScriptStructurePrompt({
     chapterSceneSummaries,

@@ -1,4 +1,5 @@
 import { callLLM } from "~/lib/ai/call-llm";
+import { getAIRetryCount } from "~/lib/ai/config";
 import {
   buildChapterMemoryBundlePrompt,
   parseChapterMemoryBundleResponse,
@@ -30,7 +31,7 @@ export async function generateChapterScriptPatches({
   onChapterStart,
   onChapterStatus,
   previousSummaryWindow = 3,
-  retryCount = 2,
+  retryCount = getAIRetryCount(),
 }: {
   chapterSceneSummaries: ChapterSceneSummaryList[];
   chapters: NovelChapter[];
