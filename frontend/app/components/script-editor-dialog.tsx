@@ -42,6 +42,8 @@ type SceneEditorGroup = {
   title: string;
 };
 
+type ScriptPreviewFormat = "chinese" | "american";
+
 export function ScriptEditorDialog({
   characters,
   chapters,
@@ -66,6 +68,8 @@ export function ScriptEditorDialog({
   const [open, setOpen] = useState(false);
   const [draftTitle, setDraftTitle] = useState(title);
   const [draftScenes, setDraftScenes] = useState<ScriptScene[]>(scenes);
+  const [previewFormat, setPreviewFormat] =
+    useState<ScriptPreviewFormat>("chinese");
   const [expandedSceneId, setExpandedSceneId] = useState<string | null>(
     defaultSceneOpen ? (scenes[0]?.id ?? null) : null,
   );
@@ -200,14 +204,33 @@ export function ScriptEditorDialog({
                   ))}
             </div>
           </div>
-          <div className="min-h-0 overflow-auto rounded-md border bg-background px-8 py-6">
-            <ScriptPreview
-              expandedSceneId={expandedSceneId}
-              onSelectScene={selectScene}
-              sceneGroups={sceneGroups}
-              showChapterSections={showChapterSections}
-              title={draftTitle}
-            />
+          <div className="flex min-h-0 flex-col overflow-hidden rounded-md border bg-background">
+            <div className="flex shrink-0 justify-end gap-2 border-b px-4 py-3">
+              <Button
+                onClick={() => setPreviewFormat("chinese")}
+                type="button"
+                variant={previewFormat === "chinese" ? "default" : "outline"}
+              >
+                中式
+              </Button>
+              <Button
+                onClick={() => setPreviewFormat("american")}
+                type="button"
+                variant={previewFormat === "american" ? "default" : "outline"}
+              >
+                美式
+              </Button>
+            </div>
+            <div className="min-h-0 overflow-auto px-8 py-6">
+              <ScriptPreview
+                expandedSceneId={expandedSceneId}
+                format={previewFormat}
+                onSelectScene={selectScene}
+                sceneGroups={sceneGroups}
+                showChapterSections={showChapterSections}
+                title={draftTitle}
+              />
+            </div>
           </div>
         </div>
         <DialogFooter>
@@ -222,6 +245,40 @@ export function ScriptEditorDialog({
 }
 
 function ScriptPreview({
+  expandedSceneId,
+  format,
+  onSelectScene,
+  sceneGroups,
+  showChapterSections,
+  title,
+}: {
+  expandedSceneId: string | null;
+  format: ScriptPreviewFormat;
+  onSelectScene: (sceneId: string) => void;
+  sceneGroups: SceneEditorGroup[];
+  showChapterSections: boolean;
+  title: string;
+}) {
+  return format === "chinese" ? (
+    <ChineseScriptPreview
+      expandedSceneId={expandedSceneId}
+      onSelectScene={onSelectScene}
+      sceneGroups={sceneGroups}
+      showChapterSections={showChapterSections}
+      title={title}
+    />
+  ) : (
+    <AmericanScriptPreview
+      expandedSceneId={expandedSceneId}
+      onSelectScene={onSelectScene}
+      sceneGroups={sceneGroups}
+      showChapterSections={showChapterSections}
+      title={title}
+    />
+  );
+}
+
+function AmericanScriptPreview({
   expandedSceneId,
   onSelectScene,
   sceneGroups,
@@ -259,7 +316,7 @@ function ScriptPreview({
                 </h2>
               ) : null}
               {group.scenes.map((scene) => (
-                <PreviewScene
+                <AmericanPreviewScene
                   expandedSceneId={expandedSceneId}
                   key={scene.id}
                   onSelectScene={onSelectScene}
@@ -276,7 +333,7 @@ function ScriptPreview({
   );
 }
 
-function PreviewScene({
+function AmericanPreviewScene({
   expandedSceneId,
   onSelectScene,
   scene,
@@ -300,7 +357,7 @@ function PreviewScene({
       {scene.title ? (
         <p className="text-muted-foreground">{scene.title}</p>
       ) : null}
-      <PreviewTimeline items={scene.timeline} />
+      <AmericanPreviewTimeline items={scene.timeline} />
       {scene.transition && scene.transition !== "NONE" ? (
         <p className="text-right font-semibold uppercase tracking-normal">
           {scene.transition}.
@@ -310,7 +367,7 @@ function PreviewScene({
   );
 }
 
-function PreviewTimeline({ items }: { items: SceneTimelineItem[] }) {
+function AmericanPreviewTimeline({ items }: { items: SceneTimelineItem[] }) {
   return (
     <div className="space-y-5">
       {items.length > 0 ? (
@@ -340,6 +397,122 @@ function PreviewTimeline({ items }: { items: SceneTimelineItem[] }) {
         )
       ) : (
         <p className="text-muted-foreground">暂无时间线内容</p>
+      )}
+    </div>
+  );
+}
+
+function ChineseScriptPreview({
+  expandedSceneId,
+  onSelectScene,
+  sceneGroups,
+  showChapterSections,
+  title,
+}: {
+  expandedSceneId: string | null;
+  onSelectScene: (sceneId: string) => void;
+  sceneGroups: SceneEditorGroup[];
+  showChapterSections: boolean;
+  title: string;
+}) {
+  const sceneCount = sceneGroups.reduce(
+    (count, group) => count + group.scenes.length,
+    0,
+  );
+  const sceneNumberById = buildSceneNumberMap(sceneGroups);
+
+  return (
+    <article className="mx-auto max-w-3xl text-sm leading-8">
+      {sceneCount > 1 ? (
+        <section className="mb-10 flex min-h-64 flex-col items-center justify-center text-center">
+          <h1 className="text-lg font-semibold tracking-normal">{title}</h1>
+        </section>
+      ) : null}
+
+      <div className="space-y-10">
+        {sceneCount > 0 ? (
+          sceneGroups.map((group) => (
+            <section className="space-y-6" key={group.key}>
+              {showChapterSections ? (
+                <h2 className="border-b pb-2 text-center text-sm font-semibold tracking-normal">
+                  {group.title}
+                </h2>
+              ) : null}
+              {group.scenes.map((scene) => (
+                <ChinesePreviewScene
+                  expandedSceneId={expandedSceneId}
+                  key={scene.id}
+                  onSelectScene={onSelectScene}
+                  scene={scene}
+                  sceneNumber={sceneNumberById.get(scene.id) ?? 1}
+                />
+              ))}
+            </section>
+          ))
+        ) : (
+          <div className="text-center text-muted-foreground">暂无剧本内容</div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function ChinesePreviewScene({
+  expandedSceneId,
+  onSelectScene,
+  scene,
+  sceneNumber,
+}: {
+  expandedSceneId: string | null;
+  onSelectScene: (sceneId: string) => void;
+  scene: ScriptScene;
+  sceneNumber: number;
+}) {
+  return (
+    <section
+      className={`space-y-3 rounded-md px-3 py-2 transition-colors ${
+        expandedSceneId === scene.id ? "bg-muted/60" : "hover:bg-muted/40"
+      }`}
+      onClick={() => onSelectScene(scene.id)}
+    >
+      <h3 className="font-semibold tracking-normal">
+        {sceneNumber}、{scene.heading.location || "未明确地点"}{" "}
+        {scene.heading.time || "未明确时间"}{" "}
+        {formatChineseInteriorExterior(scene.heading.interior_exterior)}
+      </h3>
+      {scene.title ? (
+        <p className="pl-8 text-muted-foreground">{scene.title}</p>
+      ) : null}
+      <ChinesePreviewTimeline items={scene.timeline} />
+    </section>
+  );
+}
+
+function ChinesePreviewTimeline({ items }: { items: SceneTimelineItem[] }) {
+  return (
+    <div className="space-y-2">
+      {items.length > 0 ? (
+        items.map((item, index) =>
+          item.type === "action" ? (
+            <p
+              key={`${item.type}-${index}`}
+              className="whitespace-pre-wrap pl-8"
+            >
+              {item.text || " "}
+            </p>
+          ) : (
+            <p
+              key={`${item.type}-${index}`}
+              className="whitespace-pre-wrap pl-8"
+            >
+              {item.character || "角色"}：
+              {item.parenthetical ? `（${item.parenthetical}）` : ""}
+              {item.line || " "}
+            </p>
+          ),
+        )
+      ) : (
+        <p className="pl-8 text-muted-foreground">暂无时间线内容</p>
       )}
     </div>
   );
@@ -793,4 +966,33 @@ function findSceneGroupKey(groups: SceneEditorGroup[], sceneId: string) {
     groups.find((group) => group.scenes.some((scene) => scene.id === sceneId))
       ?.key ?? null
   );
+}
+
+function buildSceneNumberMap(groups: SceneEditorGroup[]) {
+  const sceneNumberById = new Map<string, number>();
+  let sceneNumber = 1;
+
+  for (const group of groups) {
+    for (const scene of group.scenes) {
+      sceneNumberById.set(scene.id, sceneNumber);
+      sceneNumber += 1;
+    }
+  }
+
+  return sceneNumberById;
+}
+
+function formatChineseInteriorExterior(
+  value: ScriptScene["heading"]["interior_exterior"],
+) {
+  switch (value) {
+    case "INT":
+      return "内";
+    case "EXT":
+      return "外";
+    case "INT/EXT":
+      return "内外";
+    default:
+      return "未知";
+  }
 }
